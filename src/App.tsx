@@ -79,7 +79,7 @@ function createMatchState(
     isShooting: false,
     winner: null,
     winReason: null,
-    lastNotice: mode === 'tutorial' ? '自由练习与引导台面' : '请摆放白球并开球',
+    lastNotice: mode === 'tutorial' ? '自由练习与引导台面' : null,
     foulCount: { player1: 0, player2: 0 },
     shotsTaken: { player1: 0, player2: 0 },
     potsCount: { player1: 0, player2: 0 },
@@ -99,6 +99,7 @@ export function App() {
   );
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('angled');
   const [fineAim, setFineAim] = useState(false);
+  const [cuePlacementConfirmed, setCuePlacementConfirmed] = useState(false);
   const [spinX, setSpinX] = useState(0);
   const [spinY, setSpinY] = useState(0);
 
@@ -140,6 +141,8 @@ export function App() {
   localRoleRef.current = localRole;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const cuePlacementConfirmedRef = useRef(cuePlacementConfirmed);
+  cuePlacementConfirmedRef.current = cuePlacementConfirmed;
 
   // Sync audio & haptics with settings
   useEffect(() => {
@@ -226,6 +229,7 @@ export function App() {
     audio.playCueStrike(shot.power);
     haptics.cueStrike(shot.power);
 
+    setCuePlacementConfirmed(false);
     setMatch((prev) => ({
       ...prev,
       isShooting: true,
@@ -350,6 +354,7 @@ export function App() {
 
         setMatch(nextMatch);
         setHudBalls([...ballsRef.current]);
+        setCuePlacementConfirmed(false);
         setSpinX(0);
         setSpinY(0);
 
@@ -459,6 +464,7 @@ export function App() {
         aimAngleRef.current = 0;
         pullBackRef.current = 0;
         setHudBalls(ballsRef.current);
+        setCuePlacementConfirmed(false);
         setMatch(createMatchState('lan', 'medium', ev.player1Name, ev.player2Name));
         setIsPaused(false);
         setScreen('playing');
@@ -484,6 +490,7 @@ export function App() {
         if (ev.snapshot?.balls && ev.snapshot?.match) {
           ballsRef.current = ev.snapshot.balls.map((b) => ({ ...b }));
           setHudBalls(ballsRef.current);
+          setCuePlacementConfirmed(false);
           setMatch(ev.snapshot.match);
         }
       } else if (ev.type === 'opponent_left') {
@@ -500,6 +507,7 @@ export function App() {
         aimAngleRef.current = 0;
         pullBackRef.current = 0;
         setHudBalls(ballsRef.current);
+        setCuePlacementConfirmed(false);
         setMatch((prev) =>
           createMatchState('lan', 'medium', prev.player1Name, prev.player2Name)
         );
@@ -526,6 +534,7 @@ export function App() {
       pullBackRef.current = 0;
       setLocalRole('player1');
       setHudBalls(ballsRef.current);
+      setCuePlacementConfirmed(false);
       setSpinX(0);
       setSpinY(0);
       setIsPaused(false);
@@ -544,6 +553,7 @@ export function App() {
     pullBackRef.current = 0;
     setLocalRole('player1');
     setHudBalls(ballsRef.current);
+    setCuePlacementConfirmed(false);
     setSpinX(0);
     setSpinY(0);
     setIsPaused(false);
@@ -562,6 +572,7 @@ export function App() {
     pullBackRef.current = 0;
     setLocalRole('player1');
     setHudBalls(ballsRef.current);
+    setCuePlacementConfirmed(false);
     setSpinX(0);
     setSpinY(0);
     setTutorialStep(0);
@@ -632,6 +643,7 @@ export function App() {
     (power: number) => {
       const m = matchRef.current;
       if (m.isShooting || m.winner) return;
+      if (m.ballInHand && !cuePlacementConfirmedRef.current) return;
       if (m.mode !== 'practice' && m.mode !== 'tutorial' && m.turn !== localRoleRef.current) {
         return;
       }
@@ -659,12 +671,23 @@ export function App() {
     );
   }, []);
 
+  const isMyTurnForCue =
+    match.mode === 'practice' || match.mode === 'tutorial' || match.turn === localRole;
+
   const canInteractCanvas =
     screen === 'playing' &&
     !isPaused &&
     !match.isShooting &&
     !match.winner &&
-    (match.mode === 'practice' || match.mode === 'tutorial' || match.turn === localRole);
+    isMyTurnForCue;
+
+  const isPlacingCue =
+    screen === 'playing' &&
+    match.ballInHand &&
+    !cuePlacementConfirmed &&
+    isMyTurnForCue &&
+    !match.isShooting &&
+    !match.winner;
 
   const playerGroup =
     match.mode === 'practice' || match.mode === 'tutorial'
@@ -681,6 +704,7 @@ export function App() {
         canInteract={canInteractCanvas}
         isShooting={match.isShooting}
         ballInHand={match.ballInHand}
+        isPlacingCue={isPlacingCue}
         isBreakShot={match.isBreakShot}
         playerGroup={playerGroup}
         cameraPreset={cameraPreset}
@@ -733,12 +757,15 @@ export function App() {
           isPortrait={isPortrait}
           cameraPreset={cameraPreset}
           fineAim={fineAim}
+          isPlacingCue={isPlacingCue}
           spinX={spinX}
           spinY={spinY}
           sfxEnabled={settings.sfxEnabled}
           hapticPulse={hapticPulse}
           onCycleCamera={cycleCamera}
           onToggleFineAim={() => setFineAim((v) => !v)}
+          onConfirmPlacement={() => setCuePlacementConfirmed(true)}
+          onResetPlacement={() => setCuePlacementConfirmed(false)}
           onSpinChange={(x, y) => {
             setSpinX(x);
             setSpinY(y);
@@ -758,6 +785,7 @@ export function App() {
             const next = Math.min(4, tutorialStep + 1);
             setTutorialStep(next);
             if (next === 3) {
+              setCuePlacementConfirmed(false);
               setMatch((prev) => ({ ...prev, ballInHand: true }));
             }
           }}

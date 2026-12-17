@@ -28,6 +28,7 @@ interface BilliardCanvasProps {
   canInteract: boolean;
   isShooting: boolean;
   ballInHand: boolean;
+  isPlacingCue: boolean;
   isBreakShot: boolean;
   playerGroup: BallGroup | null;
   cameraPreset: CameraPreset;
@@ -68,6 +69,7 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
   canInteract,
   isShooting,
   ballInHand,
+  isPlacingCue,
   isBreakShot,
   playerGroup,
   cameraPreset,
@@ -86,6 +88,7 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
     canInteract,
     isShooting,
     ballInHand,
+    isPlacingCue,
     isBreakShot,
     playerGroup,
     cameraPreset,
@@ -101,6 +104,7 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
     canInteract,
     isShooting,
     ballInHand,
+    isPlacingCue,
     isBreakShot,
     playerGroup,
     cameraPreset,
@@ -369,12 +373,17 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       const cue = ballsRef.current.find((b) => b.id === 0);
       if (!pt || !cue) return;
 
-      if (stateRef.current.ballInHand) {
-        const distToCue = Math.hypot(pt.x - cue.x, pt.z - cue.z);
-        if (distToCue < 0.24) {
-          draggingCueBall = true;
-          return;
-        }
+      if (stateRef.current.isPlacingCue) {
+        draggingCueBall = true;
+        const clamped = findNearestValidCuePos(
+          ballsRef.current,
+          pt.x,
+          pt.z,
+          stateRef.current.isBreakShot
+        );
+        stateRef.current.onCueBallMove(clamped.x, clamped.z);
+        haptics.aimPocketSnap();
+        return;
       }
 
       draggingCueBall = false;
@@ -390,7 +399,7 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       const cue = ballsRef.current.find((b) => b.id === 0);
       if (!pt || !cue) return;
 
-      if (draggingCueBall && stateRef.current.ballInHand) {
+      if (draggingCueBall && stateRef.current.isPlacingCue) {
         const clamped = findNearestValidCuePos(
           ballsRef.current,
           pt.x,
@@ -508,7 +517,8 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       }
 
       const cueBall = balls.find((b) => b.id === 0);
-      const showAim = !st.isShooting && cueBall && !cueBall.pocketed && st.canInteract;
+      const showAim =
+        !st.isShooting && !st.isPlacingCue && cueBall && !cueBall.pocketed && st.canInteract;
 
       // 2. Cue Stick & Aiming Guide update
       if (showAim && cueBall) {
@@ -593,8 +603,8 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
         aimGroup.visible = false;
       }
 
-      // 3. Ball-in-hand indicator ring
-      if (st.ballInHand && !st.isShooting && cueBall && st.canInteract) {
+      // 3. Ball-in-hand indicator ring (shown during Step 1 placement)
+      if (st.isPlacingCue && !st.isShooting && cueBall && st.canInteract) {
         ballInHandRing.visible = true;
         ballInHandRing.position.set(cueBall.x, 0.0035, cueBall.z);
         const valid = isCuePositionValid(balls, cueBall.x, cueBall.z, st.isBreakShot);

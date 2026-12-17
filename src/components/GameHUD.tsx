@@ -1,7 +1,9 @@
 import React, { useRef, useState } from 'react';
 import {
   Camera,
+  Check,
   Crosshair,
+  Move,
   Pause,
   SlidersHorizontal,
   Volume2,
@@ -25,12 +27,15 @@ interface GameHUDProps {
   isPortrait: boolean;
   cameraPreset: CameraPreset;
   fineAim: boolean;
+  isPlacingCue: boolean;
   spinX: number;
   spinY: number;
   sfxEnabled: boolean;
   hapticPulse: HapticPulseVisual | null;
   onCycleCamera: () => void;
   onToggleFineAim: () => void;
+  onConfirmPlacement: () => void;
+  onResetPlacement: () => void;
   onSpinChange: (x: number, y: number) => void;
   onToggleSfx: () => void;
   onOpenPause: () => void;
@@ -115,12 +120,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   isPortrait,
   cameraPreset,
   fineAim,
+  isPlacingCue,
   spinX,
   spinY,
   sfxEnabled,
   hapticPulse,
   onCycleCamera,
   onToggleFineAim,
+  onConfirmPlacement,
+  onResetPlacement,
   onSpinChange,
   onToggleSfx,
   onOpenPause,
@@ -138,7 +146,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     match.mode === 'practice' || match.mode === 'tutorial'
       ? true
       : match.turn === localRole;
-  const canShootNow = isMyTurn && !match.isShooting && !match.winner;
+  const canShootNow = isMyTurn && !match.isShooting && !match.winner && !isPlacingCue;
 
   const cameraLabel =
     cameraPreset === 'angled' ? '立体' : cameraPreset === 'top' ? '俯视' : '球杆';
@@ -205,10 +213,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     ? match.mode === 'ai'
       ? 'AI 思考瞄准中'
       : '对手回合'
-    : match.ballInHand
-    ? '自由球 · 拖动白球摆放'
+    : isPlacingCue
+    ? match.isBreakShot
+      ? '第一步 · 点击开球区摆放白球'
+      : '第一步 · 点击球桌任意位置摆球'
     : match.isBreakShot
-    ? '开球回合 · 拉杆开球'
+    ? '第二步 · 瞄准并拉杆开球'
     : '你的回合 · 瞄准击球';
 
   const pulseRecent = hapticPulse && performance.now() - hapticPulse.at < 260;
@@ -376,8 +386,25 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
         )}
 
-        {/* LANDSCAPE BOTTOM-LEFT COMPACT TOOLS */}
-        {!isPortrait && (
+        {/* LANDSCAPE BOTTOM-CENTER STEP 1 PLACEMENT CONFIRM CTA */}
+        {!isPortrait && isPlacingCue && (
+          <div className="pointer-events-auto absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-[#0D1114]/92 border border-emerald-500/45 rounded-2xl px-4 py-2.5 shadow-2xl">
+            <span className="text-xs text-slate-200 whitespace-nowrap">
+              点击或拖动球桌任意位置摆放白球
+            </span>
+            <button
+              type="button"
+              onClick={onConfirmPlacement}
+              className="min-h-[42px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#0D1114] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Check className="w-4 h-4" />
+              确认摆球 · 操作球杆
+            </button>
+          </div>
+        )}
+
+        {/* LANDSCAPE BOTTOM-LEFT COMPACT TOOLS (Step 2 Cue Operations) */}
+        {!isPortrait && !isPlacingCue && (
           <div className="pointer-events-auto absolute left-4 bottom-4 flex items-end gap-2">
             {showSpin && (
               <div className="mb-1">
@@ -420,6 +447,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <Crosshair className="w-4 h-4" />
                 {fineAim ? '微调开启' : '微调'}
               </button>
+
+              {match.ballInHand && isMyTurn && !match.isShooting && !match.winner && (
+                <button
+                  type="button"
+                  onClick={onResetPlacement}
+                  className="min-h-[44px] px-3 rounded-lg text-xs font-medium bg-white/8 text-emerald-300 hover:bg-white/14 flex items-center gap-1.5"
+                >
+                  <Move className="w-4 h-4" />
+                  重新摆球
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -428,7 +466,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {/* PORTRAIT BOTTOM THUMB-ZONE DOCK */}
       {isPortrait && (
         <div className="pointer-events-auto relative bg-[#0D1114]/92 border-t border-white/10 px-3 py-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
-          {showSpin && (
+          {showSpin && !isPlacingCue && (
             <div className="absolute bottom-full left-3 mb-2 z-30">
               <SpinSelector
                 spinX={spinX}
@@ -439,68 +477,95 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
           )}
 
-          <div className="flex items-center gap-2.5">
-            {/* Spin Toggle */}
-            <button
-              type="button"
-              onClick={() => setShowSpin((v) => !v)}
-              className={`min-h-[46px] min-w-[46px] px-2.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 shrink-0 ${
-                showSpin || Math.hypot(spinX, spinY) > 0.12
-                  ? 'bg-[#D4A853] border-[#D4A853] text-[#0D1114]'
-                  : 'bg-white/8 border-white/10 text-[#F5F3EE]'
-              }`}
-            >
-              <span className="relative w-5 h-5 rounded-full bg-[#F5F3EE] border border-black/30">
-                <span
-                  className="absolute w-1.5 h-1.5 rounded-full bg-red-600 -translate-x-1/2 -translate-y-1/2"
-                  style={{ left: `${50 + spinX * 32}%`, top: `${50 - spinY * 32}%` }}
-                />
+          {isPlacingCue ? (
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs text-slate-300 leading-snug">
+                点击球桌任意位置摆球
               </span>
-              <span className="text-[10px] font-medium">加塞</span>
-            </button>
-
-            {/* Fine Aim Toggle */}
-            <button
-              type="button"
-              onClick={onToggleFineAim}
-              className={`min-h-[46px] min-w-[46px] px-2.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 shrink-0 ${
-                fineAim
-                  ? 'bg-emerald-500 border-emerald-400 text-[#0D1114]'
-                  : 'bg-white/8 border-white/10 text-[#F5F3EE]'
-              }`}
-            >
-              <SlidersHorizontal className="w-4 h-4" />
-              <span className="text-[10px] font-medium">{fineAim ? '微调中' : '微调'}</span>
-            </button>
-
-            {/* Horizontal Pull-to-Shoot Power Bar */}
-            <div
-              ref={powerTrackRef}
-              onPointerDown={handlePowerDown}
-              onPointerMove={handlePowerMove}
-              onPointerUp={handlePowerUp}
-              onPointerCancel={handlePowerUp}
-              className={`relative flex-1 h-[46px] rounded-xl border select-none touch-none overflow-hidden flex items-center justify-center ${
-                canShootNow
-                  ? 'bg-white/[0.06] border-[#D4A853]/50 cursor-ew-resize'
-                  : 'bg-white/[0.03] border-white/10 opacity-45 cursor-not-allowed'
-              }`}
-            >
-              <div
-                className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500 opacity-80 pointer-events-none"
-                style={{ width: `${powerPct}%` }}
-              />
-              <span className="relative z-10 text-xs font-medium text-[#F5F3EE] font-mono-tabular pointer-events-none">
-                {!canShootNow
-                  ? match.isShooting
-                    ? '等待停球...'
-                    : '对手击球中'
-                  : powerPct > 0
-                  ? `蓄力 ${powerPct}% · 松手出杆`
-                  : '向右滑拉杆蓄力 · 松手击球'}
-              </span>
+              <button
+                type="button"
+                onClick={onConfirmPlacement}
+                className="min-h-[46px] px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#0D1114] text-sm font-semibold flex items-center gap-1.5 shrink-0"
+              >
+                <Check className="w-4 h-4" />
+                确认摆球
+              </button>
             </div>
-          </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              {/* Spin Toggle */}
+              <button
+                type="button"
+                onClick={() => setShowSpin((v) => !v)}
+                className={`min-h-[46px] min-w-[44px] px-2 rounded-xl border flex flex-col items-center justify-center gap-0.5 shrink-0 ${
+                  showSpin || Math.hypot(spinX, spinY) > 0.12
+                    ? 'bg-[#D4A853] border-[#D4A853] text-[#0D1114]'
+                    : 'bg-white/8 border-white/10 text-[#F5F3EE]'
+                }`}
+              >
+                <span className="relative w-5 h-5 rounded-full bg-[#F5F3EE] border border-black/30">
+                  <span
+                    className="absolute w-1.5 h-1.5 rounded-full bg-red-600 -translate-x-1/2 -translate-y-1/2"
+                    style={{ left: `${50 + spinX * 32}%`, top: `${50 - spinY * 32}%` }}
+                  />
+                </span>
+                <span className="text-[10px] font-medium">加塞</span>
+              </button>
+
+              {/* Fine Aim Toggle */}
+              <button
+                type="button"
+                onClick={onToggleFineAim}
+                className={`min-h-[46px] min-w-[44px] px-2 rounded-xl border flex flex-col items-center justify-center gap-0.5 shrink-0 ${
+                  fineAim
+                    ? 'bg-emerald-500 border-emerald-400 text-[#0D1114]'
+                    : 'bg-white/8 border-white/10 text-[#F5F3EE]'
+                }`}
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+                <span className="text-[10px] font-medium">{fineAim ? '微调中' : '微调'}</span>
+              </button>
+
+              {match.ballInHand && isMyTurn && !match.isShooting && !match.winner && (
+                <button
+                  type="button"
+                  onClick={onResetPlacement}
+                  className="min-h-[46px] min-w-[44px] px-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-300 flex flex-col items-center justify-center gap-0.5 shrink-0"
+                >
+                  <Move className="w-4 h-4" />
+                  <span className="text-[10px] font-medium">重摆</span>
+                </button>
+              )}
+
+              {/* Horizontal Pull-to-Shoot Power Bar */}
+              <div
+                ref={powerTrackRef}
+                onPointerDown={handlePowerDown}
+                onPointerMove={handlePowerMove}
+                onPointerUp={handlePowerUp}
+                onPointerCancel={handlePowerUp}
+                className={`relative flex-1 h-[46px] rounded-xl border select-none touch-none overflow-hidden flex items-center justify-center ${
+                  canShootNow
+                    ? 'bg-white/[0.06] border-[#D4A853]/50 cursor-ew-resize'
+                    : 'bg-white/[0.03] border-white/10 opacity-45 cursor-not-allowed'
+                }`}
+              >
+                <div
+                  className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500 opacity-80 pointer-events-none"
+                  style={{ width: `${powerPct}%` }}
+                />
+                <span className="relative z-10 text-xs font-medium text-[#F5F3EE] font-mono-tabular pointer-events-none">
+                  {!canShootNow
+                    ? match.isShooting
+                      ? '等待停球...'
+                      : '对手击球中'
+                    : powerPct > 0
+                    ? `蓄力 ${powerPct}% · 松手出杆`
+                    : '向右滑拉杆蓄力 · 松手击球'}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
