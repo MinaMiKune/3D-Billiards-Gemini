@@ -1,0 +1,720 @@
+import React, { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { audio } from '../game/audio';
+import { haptics } from '../game/haptics';
+import { buildBilliardSceneAssets, TableAssets } from '../game/models';
+import {
+  BALL_RADIUS,
+  computeAimPreview,
+  findNearestValidCuePos,
+  HALF_L,
+  HALF_W,
+  isCuePositionValid,
+} from '../game/physics';
+import { CLOTH_PALETTES, createFeltTexture } from '../game/textures';
+import {
+  BallGroup,
+  BallState,
+  CameraPreset,
+  ClothPreset,
+  LightingPreset,
+} from '../game/types';
+
+interface BilliardCanvasProps {
+  ballsRef: React.MutableRefObject<BallState[]>;
+  aimAngleRef: React.MutableRefObject<number>;
+  pullBackRef: React.MutableRefObject<number>; // 0..1 visual cue pull
+  canInteract: boolean;
+  isShooting: boolean;
+  ballInHand: boolean;
+  isBreakShot: boolean;
+  playerGroup: BallGroup | null;
+  cameraPreset: CameraPreset;
+  lighting: LightingPreset;
+  cloth: ClothPreset;
+  aimAssist: boolean;
+  fineAim: boolean;
+  onAimChange: (angle: number) => void;
+  onCueBallMove: (x: number, z: number) => void;
+  onOrientationChange: (isPortrait: boolean) => void;
+}
+
+// Module-scope reusable math helpers (zero GC inside animation loop)
+const _vec3A = new THREE.Vector3();
+const _vec3B = new THREE.Vector3();
+const _targetPos = new THREE.Vector3();
+const _targetLook = new THREE.Vector3();
+const _targetUp = new THREE.Vector3();
+const _ndc = new THREE.Vector2();
+const _raycaster = new THREE.Raycaster();
+const _feltPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BALL_RADIUS);
+const _intersect = new THREE.Vector3();
+
+function detectSoftwareGl(): boolean {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  if (!gl) return true;
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+  const gpu = String(gl.getParameter(param));
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+}
+
+export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
+  ballsRef,
+  aimAngleRef,
+  pullBackRef,
+  canInteract,
+  isShooting,
+  ballInHand,
+  isBreakShot,
+  playerGroup,
+  cameraPreset,
+  lighting,
+  cloth,
+  aimAssist,
+  fineAim,
+  onAimChange,
+  onCueBallMove,
+  onOrientationChange,
+}) => {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+
+  // Sync props into mutable refs for zero-teardown 60fps loop
+  const stateRef = useRef({
+    canInteract,
+    isShooting,
+    ballInHand,
+    isBreakShot,
+    playerGroup,
+    cameraPreset,
+    lighting,
+    cloth,
+    aimAssist,
+    fineAim,
+    onAimChange,
+    onCueBallMove,
+    onOrientationChange,
+  });
+  stateRef.current = {
+    canInteract,
+    isShooting,
+    ballInHand,
+    isBreakShot,
+    playerGroup,
+    cameraPreset,
+    lighting,
+    cloth,
+    aimAssist,
+    fineAim,
+    onAimChange,
+    onCueBallMove,
+    onOrientationChange,
+  };
+
+  const assetsRef = useRef<TableAssets | null>(null);
+  const lightsRef = useRef<{
+    scene: THREE.Scene;
+    renderer: THREE.WebGLRenderer;
+    keyLight: THREE.DirectionalLight;
+    fillLight: THREE.SpotLight;
+    hemi: THREE.HemisphereLight;
+    rimLight: THREE.DirectionalLight;
+  } | null>(null);
+
+  // Update cloth texture dynamically when cloth preset changes
+  useEffect(() => {
+    const assets = assetsRef.current;
+    const lr = lightsRef.current;
+    if (!assets || !lr) return;
+    const oldMap = assets.feltMaterial.map;
+    assets.feltMaterial.map = createFeltTexture(cloth, lr.renderer.capabilities.getMaxAnisotropy());
+    assets.feltMaterial.needsUpdate = true;
+    oldMap?.dispose();
+
+    const cushionColors: Record<ClothPreset, number> = {
+      emerald: 0x13583b,
+      sapphire: 0x134574,
+      burgundy: 0x621a28,
+    };
+    assets.cushionMaterial.color.setHex(cushionColors[cloth]);
+  }, [cloth]);
+
+  // Update simulated lighting preset dynamically
+  useEffect(() => {
+    const lr = lightsRef.current;
+    const assets = assetsRef.current;
+    if (!lr || !assets) return;
+
+    if (lighting === 'club') {
+      lr.scene.background = new THREE.Color(0x0b0e11);
+      lr.scene.fog = new THREE.FogExp2(0x0b0e11, 0.075);
+      lr.keyLight.color.setHex(0xffe7c2);
+      lr.keyLight.intensity = 2.4;
+      lr.fillLight.color.setHex(0xffd49e);
+      lr.fillLight.intensity = 3.2;
+      lr.hemi.color.setHex(0x8aa8c7);
+      lr.hemi.groundColor.setHex(0x281c14);
+      lr.hemi.intensity = 0.72;
+      lr.rimLight.intensity = 0.7;
+      assets.lampBulbMaterials.forEach((m) => m.emissiveIntensity = 2.3);
+    } else if (lighting === 'championship') {
+      lr.scene.background = new THREE.Color(0x111820);
+      lr.scene.fog = new THREE.FogExp2(0x111820, 0.055);
+      lr.keyLight.color.setHex(0xf8fbff);
+      lr.keyLight.intensity = 2.9;
+      lr.fillLight.color.setHex(0xffffff);
+      lr.fillLight.intensity = 3.8;
+      lr.hemi.color.setHex(0xd4e4f7);
+      lr.hemi.groundColor.setHex(0x2c343d);
+      lr.hemi.intensity = 1.05;
+      lr.rimLight.intensity = 0.95;
+      assets.lampBulbMaterials.forEach((m) => m.emissiveIntensity = 3.0);
+    } else {
+      // lounge: moody dramatic spotlight cone
+      lr.scene.background = new THREE.Color(0x060709);
+      lr.scene.fog = new THREE.FogExp2(0x060709, 0.11);
+      lr.keyLight.color.setHex(0xffcb88);
+      lr.keyLight.intensity = 1.8;
+      lr.fillLight.color.setHex(0xffb464);
+      lr.fillLight.intensity = 4.2;
+      lr.hemi.color.setHex(0x475c7a);
+      lr.hemi.groundColor.setHex(0x160f0b);
+      lr.hemi.intensity = 0.42;
+      lr.rimLight.intensity = 0.85;
+      assets.lampBulbMaterials.forEach((m) => m.emissiveIntensity = 1.8);
+    }
+  }, [lighting]);
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const isSoftwareGl = detectSoftwareGl();
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !isSoftwareGl,
+      powerPreference: 'high-performance',
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.touchAction = 'none';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0e11);
+    scene.fog = new THREE.FogExp2(0x0b0e11, 0.075);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+
+    const width = container.clientWidth || window.innerWidth;
+    const height = container.clientHeight || window.innerHeight;
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 30);
+
+    const isPortraitInit = width < height;
+    stateRef.current.onOrientationChange(isPortraitInit);
+    if (isPortraitInit) {
+      camera.position.set(-1.35, 2.75, 0);
+      camera.up.set(1, 0, 0);
+    } else {
+      camera.position.set(0, 2.05, 1.38);
+      camera.up.set(0, 1, 0);
+    }
+    const currentLook = new THREE.Vector3(0, 0, 0);
+    camera.lookAt(currentLook);
+
+    // 3-Point Pool-Hall Lighting Rig
+    const hemi = new THREE.HemisphereLight(0x8aa8c7, 0x281c14, 0.72);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xffe7c2, 2.4);
+    keyLight.position.set(0.35, 2.6, 0.45);
+    keyLight.castShadow = !isSoftwareGl;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 6;
+    keyLight.shadow.camera.left = -1.75;
+    keyLight.shadow.camera.right = 1.75;
+    keyLight.shadow.camera.top = 1.1;
+    keyLight.shadow.camera.bottom = -1.1;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.normalBias = 0.015;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.SpotLight(0xffd49e, 3.2, 6, Math.PI / 3.1, 0.55, 1.2);
+    fillLight.position.set(0, 1.55, 0);
+    fillLight.target.position.set(0, 0, 0);
+    scene.add(fillLight);
+    scene.add(fillLight.target);
+
+    const rimLight = new THREE.DirectionalLight(0x9bc4f2, 0.7);
+    rimLight.position.set(-1.6, 1.4, -1.5);
+    scene.add(rimLight);
+
+    const assets = buildBilliardSceneAssets(
+      scene,
+      renderer.capabilities.getMaxAnisotropy(),
+      stateRef.current.cloth
+    );
+    assetsRef.current = assets;
+    lightsRef.current = { scene, renderer, keyLight, fillLight, hemi, rimLight };
+
+    // Aiming Guide Overlays (3D lines + Ghost Ball + Validity Ring)
+    const aimGroup = new THREE.Group();
+    scene.add(aimGroup);
+
+    const aimLineMat = new THREE.LineDashedMaterial({
+      color: 0xffffff,
+      dashSize: 0.032,
+      gapSize: 0.02,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const aimLineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(),
+      new THREE.Vector3(1, 0, 0),
+    ]);
+    const aimLine = new THREE.Line(aimLineGeo, aimLineMat);
+    aimGroup.add(aimLine);
+
+    const targetLineMat = new THREE.LineBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const targetLineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(),
+      new THREE.Vector3(1, 0, 0),
+    ]);
+    const targetLine = new THREE.Line(targetLineGeo, targetLineMat);
+    aimGroup.add(targetLine);
+
+    const deflectLineMat = new THREE.LineBasicMaterial({
+      color: 0xfbbf24,
+      transparent: true,
+      opacity: 0.65,
+    });
+    const deflectLineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(),
+      new THREE.Vector3(1, 0, 0),
+    ]);
+    const deflectLine = new THREE.Line(deflectLineGeo, deflectLineMat);
+    aimGroup.add(deflectLine);
+
+    const ghostGeo = new THREE.RingGeometry(BALL_RADIUS * 0.72, BALL_RADIUS * 1.02, 28);
+    const ghostMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.82,
+      depthWrite: false,
+    });
+    const ghostRing = new THREE.Mesh(ghostGeo, ghostMat);
+    ghostRing.rotation.x = -Math.PI / 2;
+    ghostRing.position.y = 0.003;
+    aimGroup.add(ghostRing);
+
+    const ballInHandRingGeo = new THREE.RingGeometry(BALL_RADIUS * 1.25, BALL_RADIUS * 1.6, 32);
+    const ballInHandRingMat = new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    const ballInHandRing = new THREE.Mesh(ballInHandRingGeo, ballInHandRingMat);
+    ballInHandRing.rotation.x = -Math.PI / 2;
+    ballInHandRing.position.y = 0.0035;
+    scene.add(ballInHandRing);
+
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camera);
+    }
+
+    // Pointer / Touch Interaction for Aiming & Ball-in-Hand Placement
+    let dragging = false;
+    let draggingCueBall = false;
+    let downX = 0;
+    let downY = 0;
+    let prevAngle = 0;
+    let lastPocketSnap = false;
+
+    const getTablePoint = (clientX: number, clientY: number): THREE.Vector3 | null => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      _ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      _ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      _raycaster.setFromCamera(_ndc, camera);
+      const hit = _raycaster.ray.intersectPlane(_feltPlane, _intersect);
+      return hit ? _intersect : null;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      audio.unlock();
+      if (!stateRef.current.canInteract || stateRef.current.isShooting) return;
+      renderer.domElement.setPointerCapture(e.pointerId);
+      dragging = true;
+      downX = e.clientX;
+      downY = e.clientY;
+
+      const pt = getTablePoint(e.clientX, e.clientY);
+      const cue = ballsRef.current.find((b) => b.id === 0);
+      if (!pt || !cue) return;
+
+      if (stateRef.current.ballInHand) {
+        const distToCue = Math.hypot(pt.x - cue.x, pt.z - cue.z);
+        if (distToCue < 0.24) {
+          draggingCueBall = true;
+          return;
+        }
+      }
+
+      draggingCueBall = false;
+      prevAngle = Math.atan2(pt.z - cue.z, pt.x - cue.x);
+      if (!stateRef.current.fineAim) {
+        stateRef.current.onAimChange(prevAngle);
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!dragging || !stateRef.current.canInteract || stateRef.current.isShooting) return;
+      const pt = getTablePoint(e.clientX, e.clientY);
+      const cue = ballsRef.current.find((b) => b.id === 0);
+      if (!pt || !cue) return;
+
+      if (draggingCueBall && stateRef.current.ballInHand) {
+        const clamped = findNearestValidCuePos(
+          ballsRef.current,
+          pt.x,
+          pt.z,
+          stateRef.current.isBreakShot
+        );
+        stateRef.current.onCueBallMove(clamped.x, clamped.z);
+        return;
+      }
+
+      const rawAngle = Math.atan2(pt.z - cue.z, pt.x - cue.x);
+      if (stateRef.current.fineAim) {
+        // Fine precision aiming: relative horizontal/vertical drag delta
+        const dx = e.clientX - downX;
+        const dy = e.clientY - downY;
+        downX = e.clientX;
+        downY = e.clientY;
+        const delta = (dx - dy * 0.5) * 0.0022;
+        stateRef.current.onAimChange(aimAngleRef.current + delta);
+      } else {
+        // Smooth direct angle tracking
+        let diff = rawAngle - prevAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        prevAngle = rawAngle;
+        stateRef.current.onAimChange(rawAngle);
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      draggingCueBall = false;
+      try {
+        renderer.domElement.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('pointercancel', onPointerUp);
+
+    // Resize observer for Portrait <-> Landscape responsiveness
+    const handleResize = () => {
+      if (!container) return;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      stateRef.current.onOrientationChange(w < h);
+    };
+    window.addEventListener('resize', handleResize);
+    const resizeObserver = new ResizeObserver(handleResize);
+    resizeObserver.observe(container);
+
+    // WebGL Context Lost / Restored Safety
+    const onContextLost = (ev: Event) => {
+      ev.preventDefault();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+
+    // Main Render Loop (syncs 3D meshes to physics state + smooth damped camera)
+    const clock = new THREE.Clock();
+    let frameId = 0;
+    let disposed = false;
+
+    const afterDraw = (cb: () => void) => {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const poll = () => {
+        if (disposed) return;
+        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (state === gl.UNSIGNALED) {
+          frameId = window.setTimeout(poll, 5);
+        } else {
+          if (sync) gl.deleteSync(sync);
+          frameId = window.setTimeout(cb, 80);
+        }
+      };
+      frameId = window.setTimeout(poll, 5);
+    };
+
+    const tick = () => {
+      if (disposed) return;
+      const delta = Math.min(clock.getDelta(), 0.05);
+      const st = stateRef.current;
+      const balls = ballsRef.current;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      const isPortrait = w < h;
+      const aspect = w / Math.max(1, h);
+
+      // 1. Update all 16 ball transforms & shadows
+      for (const b of balls) {
+        const mesh = assets.ballMeshes.get(b.id);
+        const shadow = assets.ballShadows.get(b.id);
+        if (!mesh || !shadow) continue;
+
+        if (b.pocketed && b.dropProgress >= 1) {
+          mesh.visible = false;
+          shadow.visible = false;
+        } else {
+          mesh.visible = true;
+          mesh.position.set(b.x, b.y, b.z);
+          mesh.quaternion.set(b.qx, b.qy, b.qz, b.qw);
+
+          shadow.visible = !b.pocketed;
+          shadow.position.set(b.x, 0.0015, b.z);
+        }
+      }
+
+      const cueBall = balls.find((b) => b.id === 0);
+      const showAim = !st.isShooting && cueBall && !cueBall.pocketed && st.canInteract;
+
+      // 2. Cue Stick & Aiming Guide update
+      if (showAim && cueBall) {
+        const angle = aimAngleRef.current;
+        const dirX = Math.cos(angle);
+        const dirZ = Math.sin(angle);
+        const pullOffset = 0.038 + pullBackRef.current * 0.34;
+
+        assets.cueGroup.visible = true;
+        assets.cueGroup.position.set(
+          cueBall.x - dirX * pullOffset,
+          BALL_RADIUS + 0.018,
+          cueBall.z - dirZ * pullOffset
+        );
+        assets.cueGroup.rotation.set(0, -angle, -0.055);
+
+        if (st.aimAssist) {
+          const preview = computeAimPreview(
+            balls,
+            angle,
+            st.playerGroup,
+            st.isBreakShot
+          );
+          aimGroup.visible = true;
+          const lineY = BALL_RADIUS * 0.48;
+          const posAttr = aimLineGeo.attributes.position as THREE.BufferAttribute;
+          posAttr.setXYZ(0, cueBall.x, lineY, cueBall.z);
+          posAttr.setXYZ(1, preview.ghostX, lineY, preview.ghostZ);
+          posAttr.needsUpdate = true;
+          aimLine.computeLineDistances();
+
+          ghostRing.position.set(preview.ghostX, 0.003, preview.ghostZ);
+          ghostMat.color.setHex(
+            preview.hitType === 'ball'
+              ? preview.isLegalTarget
+                ? 0xffffff
+                : 0xf87171
+              : 0x94a3b8
+          );
+
+          if (preview.hitType === 'ball' && preview.targetBallId !== null) {
+            targetLine.visible = true;
+            deflectLine.visible = true;
+
+            const tPos = targetLineGeo.attributes.position as THREE.BufferAttribute;
+            const projLen = preview.isLegalTarget ? 0.58 : 0.25;
+            tPos.setXYZ(0, preview.hitX, lineY, preview.hitZ);
+            tPos.setXYZ(
+              1,
+              preview.hitX + preview.targetDirX * projLen,
+              lineY,
+              preview.hitZ + preview.targetDirZ * projLen
+            );
+            tPos.needsUpdate = true;
+            targetLineMat.color.setHex(preview.isLegalTarget ? 0x38bdf8 : 0xf87171);
+
+            const dPos = deflectLineGeo.attributes.position as THREE.BufferAttribute;
+            dPos.setXYZ(0, preview.ghostX, lineY, preview.ghostZ);
+            dPos.setXYZ(
+              1,
+              preview.ghostX + preview.cueDeflectX * 0.24,
+              lineY,
+              preview.ghostZ + preview.cueDeflectZ * 0.24
+            );
+            dPos.needsUpdate = true;
+
+            // Subtle pocket snap haptic cue
+            if (preview.isLegalTarget && !lastPocketSnap) {
+              lastPocketSnap = true;
+              haptics.aimPocketSnap();
+            }
+          } else {
+            lastPocketSnap = false;
+            targetLine.visible = false;
+            deflectLine.visible = false;
+          }
+        } else {
+          aimGroup.visible = false;
+        }
+      } else {
+        assets.cueGroup.visible = false;
+        aimGroup.visible = false;
+      }
+
+      // 3. Ball-in-hand indicator ring
+      if (st.ballInHand && !st.isShooting && cueBall && st.canInteract) {
+        ballInHandRing.visible = true;
+        ballInHandRing.position.set(cueBall.x, 0.0035, cueBall.z);
+        const valid = isCuePositionValid(balls, cueBall.x, cueBall.z, st.isBreakShot);
+        ballInHandRingMat.color.setHex(valid ? 0x34d399 : 0xf87171);
+      } else {
+        ballInHandRing.visible = false;
+      }
+
+      // 4. Adaptive Portrait/Landscape Camera Choreography
+      if (st.cameraPreset === 'shooter' && cueBall && !cueBall.pocketed && !st.isShooting) {
+        const ang = aimAngleRef.current;
+        const distBack = isPortrait ? 1.15 : 0.92;
+        const camH = isPortrait ? 0.56 : 0.42;
+        _targetPos.set(
+          cueBall.x - Math.cos(ang) * distBack,
+          camH,
+          cueBall.z - Math.sin(ang) * distBack
+        );
+        _targetLook.set(
+          cueBall.x + Math.cos(ang) * 0.65,
+          0.02,
+          cueBall.z + Math.sin(ang) * 0.65
+        );
+        _targetUp.set(0, 1, 0);
+      } else if (st.cameraPreset === 'top') {
+        if (isPortrait) {
+          // Vertical table fit for portrait phones (table length = 2.54 + rails ~ 2.9m)
+          const hDist = Math.max(2.65, 1.95 / Math.max(0.45, aspect));
+          _targetPos.set(0, hDist, 0);
+          _targetLook.set(0, 0, 0);
+          _targetUp.set(1, 0, 0);
+        } else {
+          const hDist = Math.max(2.15, 2.55 / Math.max(1.0, aspect));
+          _targetPos.set(0, hDist, 0);
+          _targetLook.set(0, 0, 0);
+          _targetUp.set(0, 0, -1);
+        }
+      } else {
+        // 'angled' tournament perspective
+        if (isPortrait) {
+          const scale = Math.max(1.0, 0.56 / Math.max(0.38, aspect));
+          _targetPos.set(-1.32 * scale, 2.85 * scale, 0);
+          _targetLook.set(0.06, 0, 0);
+          _targetUp.set(1, 0, 0);
+        } else {
+          const scale = Math.max(1.0, 1.68 / Math.max(1.0, aspect));
+          _targetPos.set(0, 2.02 * scale, 1.38 * scale);
+          _targetLook.set(0, -0.04, 0.04);
+          _targetUp.set(0, 1, 0);
+        }
+      }
+
+      const dampLambda = 7.5;
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, _targetPos.x, dampLambda, delta);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, _targetPos.y, dampLambda, delta);
+      camera.position.z = THREE.MathUtils.damp(camera.position.z, _targetPos.z, dampLambda, delta);
+
+      currentLook.x = THREE.MathUtils.damp(currentLook.x, _targetLook.x, dampLambda, delta);
+      currentLook.y = THREE.MathUtils.damp(currentLook.y, _targetLook.y, dampLambda, delta);
+      currentLook.z = THREE.MathUtils.damp(currentLook.z, _targetLook.z, dampLambda, delta);
+
+      camera.up.x = THREE.MathUtils.damp(camera.up.x, _targetUp.x, dampLambda, delta);
+      camera.up.y = THREE.MathUtils.damp(camera.up.y, _targetUp.y, dampLambda, delta);
+      camera.up.z = THREE.MathUtils.damp(camera.up.z, _targetUp.z, dampLambda, delta);
+      camera.up.normalize();
+      camera.lookAt(currentLook);
+
+      // Hide overhead lamp fixture cleanly when camera looks down from above it
+      assets.lampGroup.visible = camera.position.y < 1.35;
+
+      // Subtle felt ambient tint reference (unused var avoided)
+      void _vec3A;
+      void _vec3B;
+      void CLOTH_PALETTES;
+      void HALF_L;
+      void HALF_W;
+
+      renderer.render(scene, camera);
+      if (isSoftwareGl) afterDraw(tick);
+      else frameId = requestAnimationFrame(tick);
+    };
+
+    tick();
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+      resizeObserver.disconnect();
+      window.removeEventListener('resize', handleResize);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointercancel', onPointerUp);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      aimLineGeo.dispose();
+      aimLineMat.dispose();
+      targetLineGeo.dispose();
+      targetLineMat.dispose();
+      deflectLineGeo.dispose();
+      deflectLineMat.dispose();
+      ghostGeo.dispose();
+      ghostMat.dispose();
+      ballInHandRingGeo.dispose();
+      ballInHandRingMat.dispose();
+      assets.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
+      assetsRef.current = null;
+      lightsRef.current = null;
+    };
+  }, [aimAngleRef, ballsRef, pullBackRef]);
+
+  return (
+    <div
+      ref={mountRef}
+      className="fixed inset-0 w-full h-full overflow-hidden bg-[#0D1114]"
+      style={{ touchAction: 'none' }}
+    />
+  );
+};
