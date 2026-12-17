@@ -107,7 +107,7 @@ jobs:
             console.log('assets generated');
           })().catch((e) => { console.error(e); process.exit(1); });
           JS
-          node /tmp/gen-assets.cjs
+          NODE_PATH="$PWD/node_modules" node /tmp/gen-assets.cjs
           npx @capacitor/assets generate --android \
             --iconBackgroundColor '#0D1114' --iconBackgroundColorDark '#0D1114' \
             --splashBackgroundColor '#0D1114' --splashBackgroundColorDark '#0D1114' \
