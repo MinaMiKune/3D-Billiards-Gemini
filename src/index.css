@@ -1,11 +1,49 @@
 @import "tailwindcss";
 
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --hud-top: max(8px, var(--safe-top));
+  --hud-bottom: max(12px, var(--safe-bottom));
+  --hud-left: max(12px, var(--safe-left));
+  --hud-right: max(12px, var(--safe-right));
+}
+
+@media (pointer: coarse) {
+  :root {
+    --hud-top: max(24px, var(--safe-top));
+    --hud-bottom: max(22px, calc(var(--safe-bottom) + 6px));
+    --hud-left: max(14px, var(--safe-left));
+    --hud-right: max(14px, var(--safe-right));
+  }
+}
+
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root {
+    --hud-top: max(28px, var(--safe-top));
+    --hud-bottom: max(24px, calc(var(--safe-bottom) + 8px));
+  }
+}
+
+@media (pointer: coarse) and (orientation: landscape) {
+  :root {
+    --hud-top: max(12px, var(--safe-top));
+    --hud-bottom: max(20px, calc(var(--safe-bottom) + 6px));
+    --hud-left: max(16px, var(--safe-left));
+    --hud-right: max(16px, var(--safe-right));
+  }
+}
+
 @layer base {
   html,
   body,
   #root {
     width: 100%;
     height: 100%;
+    height: 100dvh;
+    height: var(--vvh, 100dvh);
     margin: 0;
     padding: 0;
     overflow: hidden;

@@ -594,6 +594,14 @@ export function evaluateShotRules(
 
   // Standard 8-Ball Evaluation
   let foulReason: string | null = null;
+  const remainingGroupBeforeShot =
+    shooterGroup !== null
+      ? balls.filter(
+          (b) =>
+            getBallGroup(b.id) === shooterGroup &&
+            (!b.pocketed || pocketed.includes(b.id))
+        ).length
+      : 0;
 
   if (cuePocketed) {
     foulReason = '母球落袋犯规';
@@ -605,9 +613,10 @@ export function evaluateShotRules(
       foulReason = '开球未吃库且无进球';
     }
   } else {
-    // Check first ball hit legality
+    // Check first ball hit legality against the player's target BEFORE this shot
     if (shooterGroup !== null) {
-      const legalTarget = getLegalTargetGroup(balls, shooterGroup);
+      const legalTarget: 'solid' | 'stripe' | 'eight' =
+        remainingGroupBeforeShot === 0 ? 'eight' : shooterGroup;
       const hitGroup = getBallGroup(tracker.firstHitBallId);
       if (legalTarget === 'eight' && tracker.firstHitBallId !== 8) {
         foulReason = '未先击中 8 号黑球';
@@ -628,9 +637,8 @@ export function evaluateShotRules(
 
   // 8-ball pocketed outcome
   if (eightPocketed) {
-    const shooterCleared =
-      shooterGroup !== null &&
-      balls.filter((b) => !b.pocketed && getBallGroup(b.id) === shooterGroup).length === 0;
+    const shooterClearedBeforeShot =
+      shooterGroup !== null && remainingGroupBeforeShot === 0;
 
     if (match.isBreakShot && !cuePocketed) {
       // Break 8-ball win or re-spot? Standard casual/arcade 8-ball: win if legal break without scratch!
@@ -648,7 +656,7 @@ export function evaluateShotRules(
       };
     }
 
-    if (shooterCleared && !foulReason) {
+    if (shooterClearedBeforeShot && !foulReason) {
       return {
         pocketedBalls: pocketed,
         firstHitBallId: tracker.firstHitBallId,

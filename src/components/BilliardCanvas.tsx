@@ -127,6 +127,101 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
     rimLight: THREE.DirectionalLight;
   } | null>(null);
 
+  const applyLightingPreset = (
+    preset: LightingPreset,
+    lr: NonNullable<typeof lightsRef.current>,
+    assets: TableAssets
+  ) => {
+    if (preset === 'club') {
+      // Warm Golden Mahogany Parlor
+      lr.scene.background = new THREE.Color(0x18100a);
+      lr.scene.fog = new THREE.FogExp2(0x18100a, 0.068);
+      lr.scene.environmentIntensity = 0.52;
+      lr.renderer.toneMappingExposure = 1.08;
+
+      lr.keyLight.color.setHex(0xffd296);
+      lr.keyLight.intensity = 2.6;
+      lr.keyLight.position.set(0.45, 2.5, 0.55);
+
+      lr.fillLight.color.setHex(0xffbf70);
+      lr.fillLight.intensity = 5.2;
+      lr.fillLight.angle = 0.88; // ~1.88m radius warm wash
+      lr.fillLight.penumbra = 0.65;
+      lr.fillLight.decay = 1.15;
+
+      lr.hemi.color.setHex(0xffd7a3);
+      lr.hemi.groundColor.setHex(0x3a2010);
+      lr.hemi.intensity = 0.62;
+
+      lr.rimLight.color.setHex(0xffa458);
+      lr.rimLight.intensity = 0.9;
+
+      assets.lampBulbMaterials.forEach((m) => {
+        m.color.setHex(0xffebbf);
+        m.emissive.setHex(0xffb454);
+        m.emissiveIntensity = 2.8;
+      });
+    } else if (preset === 'championship') {
+      // Crisp 5800K Broadcast Arena Daylight
+      lr.scene.background = new THREE.Color(0x1e2c3a);
+      lr.scene.fog = new THREE.FogExp2(0x1e2c3a, 0.026);
+      lr.scene.environmentIntensity = 1.25;
+      lr.renderer.toneMappingExposure = 1.32;
+
+      lr.keyLight.color.setHex(0xffffff);
+      lr.keyLight.intensity = 3.8;
+      lr.keyLight.position.set(0.15, 2.9, 0.25);
+
+      lr.fillLight.color.setHex(0xf2f8ff);
+      lr.fillLight.intensity = 6.2;
+      lr.fillLight.angle = 1.18; // broad tournament arena flood
+      lr.fillLight.penumbra = 0.85;
+      lr.fillLight.decay = 0.85;
+
+      lr.hemi.color.setHex(0xe8f3ff);
+      lr.hemi.groundColor.setHex(0x4a5b6e);
+      lr.hemi.intensity = 1.45;
+
+      lr.rimLight.color.setHex(0xbbe2ff);
+      lr.rimLight.intensity = 1.45;
+
+      assets.lampBulbMaterials.forEach((m) => {
+        m.color.setHex(0xffffff);
+        m.emissive.setHex(0xd6ecff);
+        m.emissiveIntensity = 4.2;
+      });
+    } else {
+      // Midnight Jazz Noir: tight dramatic overhead cone + deep indigo-black surroundings
+      lr.scene.background = new THREE.Color(0x030408);
+      lr.scene.fog = new THREE.FogExp2(0x030408, 0.165);
+      lr.scene.environmentIntensity = 0.2;
+      lr.renderer.toneMappingExposure = 0.96;
+
+      lr.keyLight.color.setHex(0xffb56b);
+      lr.keyLight.intensity = 0.85;
+      lr.keyLight.position.set(0.2, 2.35, 0.3);
+
+      lr.fillLight.color.setHex(0xffae52);
+      lr.fillLight.intensity = 9.2;
+      lr.fillLight.angle = 0.72; // ~1.36m radius tight pool-table spotlight cone
+      lr.fillLight.penumbra = 0.48;
+      lr.fillLight.decay = 1.35;
+
+      lr.hemi.color.setHex(0x283c66);
+      lr.hemi.groundColor.setHex(0x06040a);
+      lr.hemi.intensity = 0.22;
+
+      lr.rimLight.color.setHex(0x5288ff);
+      lr.rimLight.intensity = 1.65;
+
+      assets.lampBulbMaterials.forEach((m) => {
+        m.color.setHex(0xffdca8);
+        m.emissive.setHex(0xff8e2b);
+        m.emissiveIntensity = 1.6;
+      });
+    }
+  };
+
   // Update cloth texture dynamically when cloth preset changes
   useEffect(() => {
     const assets = assetsRef.current;
@@ -150,45 +245,7 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
     const lr = lightsRef.current;
     const assets = assetsRef.current;
     if (!lr || !assets) return;
-
-    if (lighting === 'club') {
-      lr.scene.background = new THREE.Color(0x0b0e11);
-      lr.scene.fog = new THREE.FogExp2(0x0b0e11, 0.075);
-      lr.keyLight.color.setHex(0xffe7c2);
-      lr.keyLight.intensity = 2.4;
-      lr.fillLight.color.setHex(0xffd49e);
-      lr.fillLight.intensity = 3.2;
-      lr.hemi.color.setHex(0x8aa8c7);
-      lr.hemi.groundColor.setHex(0x281c14);
-      lr.hemi.intensity = 0.72;
-      lr.rimLight.intensity = 0.7;
-      assets.lampBulbMaterials.forEach((m) => m.emissiveIntensity = 2.3);
-    } else if (lighting === 'championship') {
-      lr.scene.background = new THREE.Color(0x111820);
-      lr.scene.fog = new THREE.FogExp2(0x111820, 0.055);
-      lr.keyLight.color.setHex(0xf8fbff);
-      lr.keyLight.intensity = 2.9;
-      lr.fillLight.color.setHex(0xffffff);
-      lr.fillLight.intensity = 3.8;
-      lr.hemi.color.setHex(0xd4e4f7);
-      lr.hemi.groundColor.setHex(0x2c343d);
-      lr.hemi.intensity = 1.05;
-      lr.rimLight.intensity = 0.95;
-      assets.lampBulbMaterials.forEach((m) => m.emissiveIntensity = 3.0);
-    } else {
-      // lounge: moody dramatic spotlight cone
-      lr.scene.background = new THREE.Color(0x060709);
-      lr.scene.fog = new THREE.FogExp2(0x060709, 0.11);
-      lr.keyLight.color.setHex(0xffcb88);
-      lr.keyLight.intensity = 1.8;
-      lr.fillLight.color.setHex(0xffb464);
-      lr.fillLight.intensity = 4.2;
-      lr.hemi.color.setHex(0x475c7a);
-      lr.hemi.groundColor.setHex(0x160f0b);
-      lr.hemi.intensity = 0.42;
-      lr.rimLight.intensity = 0.85;
-      assets.lampBulbMaterials.forEach((m) => m.emissiveIntensity = 1.8);
-    }
+    applyLightingPreset(lighting, lr, assets);
   }, [lighting]);
 
   useEffect(() => {
@@ -254,7 +311,7 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
     keyLight.shadow.normalBias = 0.015;
     scene.add(keyLight);
 
-    const fillLight = new THREE.SpotLight(0xffd49e, 3.2, 6, Math.PI / 3.1, 0.55, 1.2);
+    const fillLight = new THREE.SpotLight(0xffd49e, 3.2, 7.5, 0.88, 0.65, 1.15);
     fillLight.position.set(0, 1.55, 0);
     fillLight.target.position.set(0, 0, 0);
     scene.add(fillLight);
@@ -271,6 +328,7 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
     );
     assetsRef.current = assets;
     lightsRef.current = { scene, renderer, keyLight, fillLight, hemi, rimLight };
+    applyLightingPreset(stateRef.current.lighting, lightsRef.current, assets);
 
     // Aiming Guide Overlays (3D lines + Ghost Ball + Validity Ring)
     const aimGroup = new THREE.Group();
@@ -445,17 +503,19 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
     renderer.domElement.addEventListener('pointerup', onPointerUp);
     renderer.domElement.addEventListener('pointercancel', onPointerUp);
 
-    // Resize observer for Portrait <-> Landscape responsiveness
+    // Resize observer for Portrait <-> Landscape & real-device visualViewport responsiveness
     const handleResize = () => {
       if (!container) return;
-      const w = container.clientWidth || window.innerWidth;
-      const h = container.clientHeight || window.innerHeight;
-      camera.aspect = w / h;
+      const w = container.clientWidth || window.visualViewport?.width || window.innerWidth;
+      const h = container.clientHeight || window.visualViewport?.height || window.innerHeight;
+      camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       stateRef.current.onOrientationChange(w < h);
     };
     window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+    window.visualViewport?.addEventListener('resize', handleResize);
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
 
@@ -613,7 +673,12 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
         ballInHandRing.visible = false;
       }
 
-      // 4. Adaptive Portrait/Landscape Camera Choreography
+      // 4. Adaptive Portrait/Landscape Camera Choreography (exact FOV + HUD-margin fit)
+      const tanHalfFov = 0.404026; // tan(21 deg) for 42 deg vertical FOV
+      const fullTan = 2 * tanHalfFov; // ~0.808
+      const tableOuterL = 2.94;
+      const tableOuterW = 1.64;
+
       if (st.cameraPreset === 'shooter' && cueBall && !cueBall.pocketed && !st.isShooting) {
         const ang = aimAngleRef.current;
         const distBack = isPortrait ? 1.15 : 0.92;
@@ -631,28 +696,37 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
         _targetUp.set(0, 1, 0);
       } else if (st.cameraPreset === 'top') {
         if (isPortrait) {
-          // Vertical table fit for portrait phones (table length = 2.54 + rails ~ 2.9m)
-          const hDist = Math.max(2.65, 1.95 / Math.max(0.45, aspect));
-          _targetPos.set(0, hDist, 0);
-          _targetLook.set(0, 0, 0);
+          // Portrait: vertical space loses ~26% to top header/banner + bottom thumb dock
+          const reqV = tableOuterL / 0.72;
+          const reqH = tableOuterW / 0.9;
+          const hDist = Math.max(reqV / fullTan, reqH / (fullTan * Math.max(0.36, aspect)));
+          _targetPos.set(0.02, hDist, 0);
+          _targetLook.set(0.02, 0, 0);
           _targetUp.set(1, 0, 0);
         } else {
-          const hDist = Math.max(2.15, 2.55 / Math.max(1.0, aspect));
-          _targetPos.set(0, hDist, 0);
-          _targetLook.set(0, 0, 0);
+          // Landscape: top bar + bottom bar take ~22% vertical; right power bar takes ~12% width
+          const reqV = tableOuterW / 0.72;
+          const reqH = tableOuterL / 0.82;
+          const hDist = Math.max(reqV / fullTan, reqH / (fullTan * Math.max(1.0, aspect)));
+          _targetPos.set(0.12, hDist, 0);
+          _targetLook.set(0.12, 0, 0);
           _targetUp.set(0, 0, -1);
         }
       } else {
         // 'angled' tournament perspective
         if (isPortrait) {
-          const scale = Math.max(1.0, 0.56 / Math.max(0.38, aspect));
-          _targetPos.set(-1.32 * scale, 2.85 * scale, 0);
+          const reqV = tableOuterL / 0.72;
+          const reqH = tableOuterW / 0.88;
+          const dist = Math.max(reqV / fullTan, reqH / (fullTan * Math.max(0.36, aspect)));
+          _targetPos.set(-dist * 0.34, dist * 0.94, 0);
           _targetLook.set(0.06, 0, 0);
           _targetUp.set(1, 0, 0);
         } else {
-          const scale = Math.max(1.0, 1.68 / Math.max(1.0, aspect));
-          _targetPos.set(0, 2.02 * scale, 1.38 * scale);
-          _targetLook.set(0, -0.04, 0.04);
+          const reqV = tableOuterW / 0.7;
+          const reqH = tableOuterL / 0.82;
+          const dist = Math.max(reqV / fullTan, reqH / (fullTan * Math.max(1.0, aspect)));
+          _targetPos.set(0.12, dist * 0.84, dist * 0.54);
+          _targetLook.set(0.12, -0.04, 0.04);
           _targetUp.set(0, 1, 0);
         }
       }
@@ -695,6 +769,8 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       clearTimeout(frameId);
       resizeObserver.disconnect();
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+      window.visualViewport?.removeEventListener('resize', handleResize);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);

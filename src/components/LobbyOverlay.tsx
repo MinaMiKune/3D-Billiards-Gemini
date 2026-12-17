@@ -79,8 +79,9 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-6 bg-[#090C0F]/72 overflow-y-auto">
-      <div className="w-full max-w-4xl my-auto rounded-3xl bg-[#11161B]/95 border border-white/12 p-5 sm:p-8 shadow-2xl">
+    <div className="fixed inset-0 z-30 bg-[#090C0F]/72 overflow-y-auto pt-[var(--hud-top)] pb-[var(--hud-bottom)] pl-[var(--hud-left)] pr-[var(--hud-right)]">
+      <div className="min-h-full flex items-center justify-center p-2 sm:p-4">
+        <div className="w-full max-w-4xl rounded-3xl bg-[#11161B]/95 border border-white/12 p-4 sm:p-8 shadow-2xl">
         {/* Top Brand & Player Name Row */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-white/10">
           <div>
@@ -381,10 +382,11 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
             </button>
           )}
         </div>
+        </div>
       </div>
 
       {showIOSGuide && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 pt-[var(--hud-top)] pb-[var(--hud-bottom)] pl-[var(--hud-left)] pr-[var(--hud-right)]">
           <div className="w-full max-w-sm rounded-2xl bg-[#13181D] border border-white/15 p-5 text-sm text-slate-200">
             <h3 className="font-display text-base font-bold text-[#F5F3EE] mb-2">
               安装到主屏幕

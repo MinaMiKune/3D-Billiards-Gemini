@@ -167,6 +167,29 @@ export function App() {
     return () => haptics.onVisualPulse(null);
   }, []);
 
+  // Actively track visualViewport dimensions & orientation on mobile devices
+  useEffect(() => {
+    const syncViewport = () => {
+      const vv = window.visualViewport;
+      const w = vv ? vv.width : window.innerWidth;
+      const h = vv ? vv.height : window.innerHeight;
+      document.documentElement.style.setProperty('--vvh', `${Math.round(h)}px`);
+      document.documentElement.style.setProperty('--vvw', `${Math.round(w)}px`);
+      setIsPortrait(h > w);
+    };
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
+    window.visualViewport?.addEventListener('resize', syncViewport);
+    window.visualViewport?.addEventListener('scroll', syncViewport);
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
+      window.visualViewport?.removeEventListener('resize', syncViewport);
+      window.visualViewport?.removeEventListener('scroll', syncViewport);
+    };
+  }, []);
+
   const updateSettings = useCallback((patch: Partial<GameSettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
   }, []);

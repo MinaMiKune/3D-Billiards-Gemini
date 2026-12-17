@@ -48,8 +48,8 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
   const isLast = step >= TUTORIAL_STEPS.length - 1;
 
   return (
-    <div className="fixed left-3 right-3 top-16 sm:left-auto sm:right-20 sm:top-16 sm:w-96 z-30 pointer-events-auto">
-      <div className="rounded-2xl bg-[#11161B]/95 border border-[#D4A853]/35 p-4 shadow-2xl">
+    <div className="fixed left-[var(--hud-left)] right-[var(--hud-right)] top-[calc(var(--hud-top)+3.65rem)] sm:left-auto sm:right-[calc(var(--hud-right)+4.5rem)] sm:top-[calc(var(--hud-top)+3.75rem)] sm:w-96 z-30 pointer-events-auto">
+      <div className="rounded-2xl bg-[#11161B]/95 border border-[#D4A853]/35 p-3.5 sm:p-4 shadow-2xl max-h-[calc(var(--vvh,100dvh)-var(--hud-top)-var(--hud-bottom)-9rem)] overflow-y-auto">
         <div className="flex items-center justify-between gap-2 mb-2">
           <span className="text-xs font-mono-tabular text-[#D4A853]">
             教学引导 {step + 1} / {TUTORIAL_STEPS.length}

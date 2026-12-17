@@ -79,13 +79,13 @@ const GroupBallsStrip: React.FC<{
 
   return (
     <div
-      className={`flex items-center gap-1 ${
+      className={`flex items-center gap-0.5 sm:gap-1 ${
         align === 'right' ? 'justify-end' : 'justify-start'
       }`}
     >
       {showEight ? (
         <span
-          className="w-4 h-4 rounded-full bg-[#14161A] border border-white/50 text-[9px] font-bold text-white flex items-center justify-center"
+          className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-[#14161A] border border-white/50 text-[8px] sm:text-[9px] font-bold text-white flex items-center justify-center"
           title="8号黑球"
         >
           8
@@ -94,7 +94,7 @@ const GroupBallsStrip: React.FC<{
         remaining.map((id) => (
           <span
             key={id}
-            className="w-3.5 h-3.5 rounded-full border border-black/40 flex items-center justify-center overflow-hidden"
+            className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 rounded-full border border-black/40 flex items-center justify-center overflow-hidden shrink-0"
             style={{
               backgroundColor: id >= 9 ? '#F5F2E9' : BALL_HEX[id],
             }}
@@ -102,7 +102,7 @@ const GroupBallsStrip: React.FC<{
           >
             {id >= 9 && (
               <span
-                className="w-full h-1.5 block"
+                className="w-full h-1 sm:h-1.5 block"
                 style={{ backgroundColor: BALL_HEX[id] }}
               />
             )}
@@ -225,24 +225,24 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
   return (
     <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between">
-      {/* TOP BAR (Compact <= 52px height, zero viewport occlusion) */}
-      <header className="pointer-events-auto flex items-center justify-between gap-2 px-3 py-2 bg-[#0D1114]/90 border-b border-white/10">
+      {/* TOP BAR (Safe-area aware header, zero status-bar or notch occlusion) */}
+      <header className="pointer-events-auto flex items-center justify-between gap-1.5 sm:gap-2 pt-[var(--hud-top)] pb-2 pl-[var(--hud-left)] pr-[var(--hud-right)] bg-[#0D1114]/92 border-b border-white/10">
         {/* Player 1 & Player 2 Match Strip */}
-        <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 sm:gap-4 min-w-0 flex-1">
           {/* Player 1 */}
           <div
-            className={`flex flex-col min-w-0 px-2 py-1 rounded-lg border transition-colors ${
+            className={`flex flex-col min-w-0 flex-1 sm:flex-initial px-1.5 sm:px-2 py-1 rounded-lg border transition-colors overflow-hidden ${
               match.turn === 'player1' && !match.winner
                 ? 'border-[#D4A853]/70 bg-[#D4A853]/10'
                 : 'border-white/5 bg-white/[0.03]'
             }`}
           >
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-[#F5F3EE] truncate max-w-[76px] sm:max-w-[120px]">
+            <div className="flex items-center gap-1">
+              <span className="text-[11px] sm:text-xs font-semibold text-[#F5F3EE] truncate max-w-[68px] sm:max-w-[120px]">
                 {match.player1Name}
               </span>
               {match.mode !== 'practice' && match.mode !== 'tutorial' && (
-                <span className="font-mono-tabular text-[11px] text-[#D4A853]">
+                <span className="font-mono-tabular text-[10px] sm:text-[11px] text-[#D4A853] shrink-0">
                   {match.potsCount.player1}
                 </span>
               )}
@@ -267,17 +267,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           {/* Player 2 (hidden in practice/tutorial) */}
           {match.mode !== 'practice' && match.mode !== 'tutorial' && (
             <div
-              className={`flex flex-col min-w-0 px-2 py-1 rounded-lg border transition-colors ${
+              className={`flex flex-col min-w-0 flex-1 sm:flex-initial px-1.5 sm:px-2 py-1 rounded-lg border transition-colors overflow-hidden ${
                 match.turn === 'player2' && !match.winner
                   ? 'border-[#D4A853]/70 bg-[#D4A853]/10'
                   : 'border-white/5 bg-white/[0.03]'
               }`}
             >
-              <div className="flex items-center gap-1.5 justify-end">
-                <span className="font-mono-tabular text-[11px] text-[#D4A853]">
+              <div className="flex items-center gap-1 justify-end">
+                <span className="font-mono-tabular text-[10px] sm:text-[11px] text-[#D4A853] shrink-0">
                   {match.potsCount.player2}
                 </span>
-                <span className="text-xs font-semibold text-[#F5F3EE] truncate max-w-[76px] sm:max-w-[120px]">
+                <span className="text-[11px] sm:text-xs font-semibold text-[#F5F3EE] truncate max-w-[68px] sm:max-w-[120px]">
                   {match.player2Name}
                 </span>
               </div>
@@ -328,11 +328,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       </header>
 
       {/* Mobile Portrait/Compact Turn Banner (just below header, unobtrusive) */}
-      <div className="md:hidden flex justify-center px-3 pt-1.5">
-        <div className="px-3 py-1 rounded-lg bg-[#0D1114]/82 border border-white/10 text-center">
+      <div className="md:hidden flex justify-center px-[var(--hud-left)] pt-1.5">
+        <div className="px-3 py-1 rounded-lg bg-[#0D1114]/84 border border-white/10 text-center max-w-full">
           <span className="text-[11px] font-medium text-[#F5F3EE]">{turnStatusText}</span>
           {match.lastNotice && (
-            <span className="block text-[10px] text-amber-300">{match.lastNotice}</span>
+            <span className="block text-[10px] text-amber-300 truncate max-w-[85vw]">
+              {match.lastNotice}
+            </span>
           )}
         </div>
       </div>
@@ -341,7 +343,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       <div className="flex-1 relative">
         {/* LANDSCAPE RIGHT-THUMB VERTICAL PULL-TO-SHOOT POWER BAR */}
         {!isPortrait && (
-          <div className="pointer-events-auto absolute right-4 top-1/2 -translate-y-1/2 flex flex-col items-center gap-2">
+          <div className="pointer-events-auto absolute right-[var(--hud-right)] top-1/2 -translate-y-1/2 flex flex-col items-center gap-1.5">
             <div className="text-[11px] font-mono-tabular text-[#F5F3EE] bg-[#0D1114]/85 border border-white/10 px-2 py-0.5 rounded">
               {powerPct > 0 ? `${powerPct}%` : '力度'}
             </div>
@@ -351,7 +353,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               onPointerMove={handlePowerMove}
               onPointerUp={handlePowerUp}
               onPointerCancel={handlePowerUp}
-              className={`relative w-14 h-56 rounded-2xl border select-none touch-none overflow-hidden transition-opacity ${
+              className={`relative w-12 sm:w-14 h-[clamp(112px,42dvh,224px)] rounded-2xl border select-none touch-none overflow-hidden transition-opacity ${
                 canShootNow
                   ? 'bg-[#0D1114]/90 border-[#D4A853]/45 cursor-ns-resize opacity-100'
                   : 'bg-[#0D1114]/60 border-white/10 opacity-45 cursor-not-allowed'
@@ -372,9 +374,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               ))}
               {/* Mini 3D cue handle */}
               <div
-                className="absolute left-1/2 -translate-x-1/2 w-10 h-10 rounded-xl bg-[#F5F3EE] border-2 border-[#0D1114] shadow-lg flex items-center justify-center pointer-events-none"
+                className="absolute left-1/2 -translate-x-1/2 w-9 sm:w-10 h-8 sm:h-10 rounded-xl bg-[#F5F3EE] border-2 border-[#0D1114] shadow-lg flex items-center justify-center pointer-events-none"
                 style={{
-                  top: `${Math.min(78, 8 + powerPct * 0.7)}%`,
+                  top: `${Math.min(76, 6 + powerPct * 0.7)}%`,
                 }}
               >
                 <span className="w-5 h-1 rounded-full bg-[#1F2937]" />
@@ -388,8 +390,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
         {/* LANDSCAPE BOTTOM-CENTER STEP 1 PLACEMENT CONFIRM CTA */}
         {!isPortrait && isPlacingCue && (
-          <div className="pointer-events-auto absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-[#0D1114]/92 border border-emerald-500/45 rounded-2xl px-4 py-2.5 shadow-2xl">
-            <span className="text-xs text-slate-200 whitespace-nowrap">
+          <div className="pointer-events-auto absolute bottom-[var(--hud-bottom)] left-1/2 -translate-x-1/2 max-w-[calc(100%-var(--hud-left)-var(--hud-right)-1rem)] flex items-center gap-3 bg-[#0D1114]/92 border border-emerald-500/45 rounded-2xl px-4 py-2 shadow-2xl">
+            <span className="text-xs text-slate-200 whitespace-nowrap hidden sm:inline">
               点击或拖动球桌任意位置摆放白球
             </span>
             <button
@@ -405,7 +407,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
         {/* LANDSCAPE BOTTOM-LEFT COMPACT TOOLS (Step 2 Cue Operations) */}
         {!isPortrait && !isPlacingCue && (
-          <div className="pointer-events-auto absolute left-4 bottom-4 flex items-end gap-2">
+          <div className="pointer-events-auto absolute left-[var(--hud-left)] bottom-[var(--hud-bottom)] flex items-end gap-2">
             {showSpin && (
               <div className="mb-1">
                 <SpinSelector
@@ -416,11 +418,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 />
               </div>
             )}
-            <div className="flex items-center gap-2 bg-[#0D1114]/88 border border-white/12 rounded-xl p-1.5">
+            <div className="flex items-center gap-1.5 sm:gap-2 bg-[#0D1114]/88 border border-white/12 rounded-xl p-1.5">
               <button
                 type="button"
                 onClick={() => setShowSpin((v) => !v)}
-                className={`min-h-[44px] px-3 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors ${
+                className={`min-h-[42px] sm:min-h-[44px] px-2.5 sm:px-3 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors ${
                   showSpin || Math.hypot(spinX, spinY) > 0.12
                     ? 'bg-[#D4A853] text-[#0D1114]'
                     : 'bg-white/8 text-[#F5F3EE] hover:bg-white/14'
@@ -438,7 +440,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <button
                 type="button"
                 onClick={onToggleFineAim}
-                className={`min-h-[44px] px-3 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                className={`min-h-[42px] sm:min-h-[44px] px-2.5 sm:px-3 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors ${
                   fineAim
                     ? 'bg-emerald-500 text-[#0D1114]'
                     : 'bg-white/8 text-[#F5F3EE] hover:bg-white/14'
@@ -452,7 +454,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <button
                   type="button"
                   onClick={onResetPlacement}
-                  className="min-h-[44px] px-3 rounded-lg text-xs font-medium bg-white/8 text-emerald-300 hover:bg-white/14 flex items-center gap-1.5"
+                  className="min-h-[42px] sm:min-h-[44px] px-2.5 sm:px-3 rounded-lg text-xs font-medium bg-white/8 text-emerald-300 hover:bg-white/14 flex items-center gap-1.5"
                 >
                   <Move className="w-4 h-4" />
                   重新摆球
@@ -465,9 +467,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
       {/* PORTRAIT BOTTOM THUMB-ZONE DOCK */}
       {isPortrait && (
-        <div className="pointer-events-auto relative bg-[#0D1114]/92 border-t border-white/10 px-3 py-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
+        <div className="pointer-events-auto relative bg-[#0D1114]/94 border-t border-white/10 pt-2.5 pl-[var(--hud-left)] pr-[var(--hud-right)] pb-[var(--hud-bottom)]">
           {showSpin && !isPlacingCue && (
-            <div className="absolute bottom-full left-3 mb-2 z-30">
+            <div className="absolute bottom-full left-[var(--hud-left)] mb-2 z-30">
               <SpinSelector
                 spinX={spinX}
                 spinY={spinY}

@@ -34,8 +34,8 @@ export const PauseModal: React.FC<{
   const [confirmQuit, setConfirmQuit] = useState(false);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/72 p-4">
-      <div className="w-full max-w-sm rounded-2xl bg-[#13181D] border border-white/15 p-6 shadow-2xl">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/72 pt-[var(--hud-top)] pb-[var(--hud-bottom)] pl-[var(--hud-left)] pr-[var(--hud-right)]">
+      <div className="w-full max-w-sm max-h-full overflow-y-auto rounded-2xl bg-[#13181D] border border-white/15 p-5 sm:p-6 shadow-2xl">
         <div className="flex items-center justify-between mb-5">
           <h2 className="font-display text-xl font-bold text-[#F5F3EE]">游戏暂停</h2>
           <button
@@ -143,8 +143,8 @@ export const MatchResultModal: React.FC<{
   const secs = elapsedSec % 60;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
-      <div className="w-full max-w-md rounded-2xl bg-[#13181D] border border-[#D4A853]/35 p-6 shadow-2xl text-center">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 pt-[var(--hud-top)] pb-[var(--hud-bottom)] pl-[var(--hud-left)] pr-[var(--hud-right)]">
+      <div className="w-full max-w-md max-h-full overflow-y-auto rounded-2xl bg-[#13181D] border border-[#D4A853]/35 p-5 sm:p-6 shadow-2xl text-center">
         <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-[#D4A853]/15 border border-[#D4A853]/40 flex items-center justify-center">
           <Trophy className={`w-7 h-7 ${isWinner ? 'text-[#D4A853]' : 'text-slate-400'}`} />
         </div>
@@ -202,8 +202,8 @@ export const MatchResultModal: React.FC<{
 // 3. Complete Rules Manual Modal
 export const RulesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-      <div className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-2xl bg-[#13181D] border border-white/15 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 pt-[var(--hud-top)] pb-[var(--hud-bottom)] pl-[var(--hud-left)] pr-[var(--hud-right)]">
+      <div className="w-full max-w-2xl max-h-full flex flex-col rounded-2xl bg-[#13181D] border border-white/15 shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <h2 className="font-display text-lg font-bold text-[#F5F3EE]">
             标准八球台球规则与操作指南
@@ -304,8 +304,8 @@ export const LeaderboardModal: React.FC<{
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-      <div className="w-full max-w-2xl max-h-[86vh] flex flex-col rounded-2xl bg-[#13181D] border border-white/15 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 pt-[var(--hud-top)] pb-[var(--hud-bottom)] pl-[var(--hud-left)] pr-[var(--hud-right)]">
+      <div className="w-full max-w-2xl max-h-full flex flex-col rounded-2xl bg-[#13181D] border border-white/15 shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <div className="flex items-center gap-2.5">
             <Trophy className="w-5 h-5 text-[#D4A853]" />
@@ -390,8 +390,8 @@ export const SettingsModal: React.FC<{
   const vibSupported = haptics.isSupported();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-      <div className="w-full max-w-lg max-h-[88vh] flex flex-col rounded-2xl bg-[#13181D] border border-white/15 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 pt-[var(--hud-top)] pb-[var(--hud-bottom)] pl-[var(--hud-left)] pr-[var(--hud-right)]">
+      <div className="w-full max-w-lg max-h-full flex flex-col rounded-2xl bg-[#13181D]/96 border border-white/15 shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <h2 className="font-display text-lg font-bold text-[#F5F3EE]">游戏与仿真触感设置</h2>
           <button
