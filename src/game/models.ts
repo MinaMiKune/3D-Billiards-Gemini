@@ -23,6 +23,7 @@ export interface TableAssets {
   tableGroup: THREE.Group;
   feltMaterial: THREE.MeshStandardMaterial;
   cushionMaterial: THREE.MeshStandardMaterial;
+  railMaterial: THREE.MeshPhysicalMaterial;
   lampGroup: THREE.Group;
   lampBulbMaterials: THREE.MeshStandardMaterial[];
   lampBeamMaterials: THREE.MeshBasicMaterial[];
@@ -511,6 +512,7 @@ export function buildBilliardSceneAssets(
     tableGroup,
     feltMaterial,
     cushionMaterial,
+    railMaterial: woodMat,
     lampGroup,
     lampBulbMaterials,
     lampBeamMaterials,

@@ -4,6 +4,7 @@ class BilliardAudioEngine {
   private ctx: AudioContext | null = null;
   private sfxGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
+  private limiter: DynamicsCompressorNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private sfxEnabled = true;
   private musicEnabled = false;
@@ -11,6 +12,7 @@ class BilliardAudioEngine {
   private musicVolume = 0.35;
   private musicTimer: number | null = null;
   private chordStep = 0;
+  private backgrounded = false;
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -18,13 +20,25 @@ class BilliardAudioEngine {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AC) return null;
       this.ctx = new AC();
+
+      // Master limiter: dozens of overlapping break-shot impacts + music used to
+      // sum past 0 dBFS and clip into crackle/noise. Compress before destination.
+      const limiter = this.ctx.createDynamicsCompressor();
+      limiter.threshold.value = -10;
+      limiter.knee.value = 10;
+      limiter.ratio.value = 12;
+      limiter.attack.value = 0.002;
+      limiter.release.value = 0.16;
+      limiter.connect(this.ctx.destination);
+      this.limiter = limiter;
+
       this.sfxGain = this.ctx.createGain();
       this.sfxGain.gain.value = this.sfxEnabled ? this.sfxVolume : 0;
-      this.sfxGain.connect(this.ctx.destination);
+      this.sfxGain.connect(limiter);
 
       this.musicGain = this.ctx.createGain();
       this.musicGain.gain.value = this.musicEnabled ? this.musicVolume : 0;
-      this.musicGain.connect(this.ctx.destination);
+      this.musicGain.connect(limiter);
 
       // Pre-build 0.5s white noise buffer for felt/leather transients
       const len = Math.floor(this.ctx.sampleRate * 0.5);
@@ -35,7 +49,7 @@ class BilliardAudioEngine {
       }
       this.noiseBuffer = buf;
     }
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx.state === 'suspended' && !this.backgrounded) {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
@@ -43,6 +57,29 @@ class BilliardAudioEngine {
 
   unlock(): void {
     this.ensureContext();
+  }
+
+  /**
+   * Called from document visibility / pagehide handlers: suspends the whole audio
+   * graph (music + pending notes) while the app is in the background, and resumes
+   * the music loop when it comes back to the foreground.
+   */
+  setBackgrounded(hidden: boolean): void {
+    if (this.backgrounded === hidden) return;
+    this.backgrounded = hidden;
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (hidden) {
+      this.stopMusicLoop();
+      ctx.suspend().catch(() => {});
+    } else {
+      ctx
+        .resume()
+        .then(() => {
+          if (this.musicEnabled) this.startMusicLoop();
+        })
+        .catch(() => {});
+    }
   }
 
   configure(opts: {
@@ -241,6 +278,7 @@ class BilliardAudioEngine {
 
   private startMusicLoop(): void {
     if (this.musicTimer !== null) return;
+    if (this.backgrounded) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.musicGain) return;
 
@@ -253,7 +291,7 @@ class BilliardAudioEngine {
     ];
 
     const playChord = () => {
-      if (!this.musicEnabled || !this.ctx || !this.musicGain) return;
+      if (!this.musicEnabled || !this.ctx || !this.musicGain || this.backgrounded) return;
       if (this.ctx.state === 'suspended') return;
       const chord = chords[this.chordStep % chords.length];
       this.chordStep++;

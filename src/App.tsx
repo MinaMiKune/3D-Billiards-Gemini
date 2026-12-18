@@ -162,6 +162,23 @@ export function App() {
     haptics.setLevel(settings.hapticLevel);
   }, [settings]);
 
+  // Pause audio in background (Home / app switch) and resume when returning
+  useEffect(() => {
+    const onVisibility = () => {
+      audio.setBackgrounded(document.visibilityState === 'hidden');
+    };
+    const onPageHide = () => audio.setBackgrounded(true);
+    const onPageShow = () => audio.setBackgrounded(false);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, []);
+
   useEffect(() => {
     haptics.onVisualPulse((pulse) => {
       setHapticPulse(pulse);
