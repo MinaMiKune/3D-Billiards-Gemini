@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="felt" cx="50%" cy="30%" r="78%">
+      <stop offset="0%" stop-color="#1F7A55"/>
+      <stop offset="45%" stop-color="#0F4A33"/>
+      <stop offset="100%" stop-color="#051C13"/>
+    </radialGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="45%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.28"/>
+    </linearGradient>
+    <radialGradient id="ball" cx="35%" cy="28%" r="78%">
+      <stop offset="0%" stop-color="#66727f"/>
+      <stop offset="22%" stop-color="#2a3038"/>
+      <stop offset="55%" stop-color="#121519"/>
+      <stop offset="100%" stop-color="#050608"/>
+    </radialGradient>
+    <radialGradient id="ballWarm" cx="76%" cy="84%" r="55%">
+      <stop offset="0%" stop-color="#f2b955" stop-opacity="0.42"/>
+      <stop offset="45%" stop-color="#c98a2c" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#c98a2c" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="disc" cx="42%" cy="36%" r="72%">
+      <stop offset="0%" stop-color="#fffef9"/>
+      <stop offset="70%" stop-color="#f0eadb"/>
+      <stop offset="100%" stop-color="#cfc6b2"/>
+    </radialGradient>
+    <radialGradient id="shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F9E4AC"/>
+      <stop offset="50%" stop-color="#D4A853"/>
+      <stop offset="100%" stop-color="#8C6A2A"/>
+    </linearGradient>
+    <clipPath id="clip"><rect width="512" height="512" rx="116"/></clipPath>
+  </defs>
+  <g clip-path="url(#clip)">
+    <rect width="512" height="512" fill="url(#felt)"/>
+    <rect width="512" height="512" fill="url(#sheen)"/>
+    <ellipse cx="256" cy="242" rx="218" ry="192" fill="#ffffff" opacity="0.06"/>
+    <circle cx="256" cy="256" r="190" fill="none" stroke="url(#ring)" stroke-width="7" opacity="0.92"/>
+    <circle cx="256" cy="256" r="178" fill="none" stroke="#D4A853" stroke-width="1.6" opacity="0.5"/>
+    <ellipse cx="264" cy="430" rx="152" ry="34" fill="url(#shadow)"/>
+    <circle cx="256" cy="256" r="146" fill="url(#ball)"/>
+    <circle cx="256" cy="256" r="146" fill="url(#ballWarm)"/>
+    <path d="M 146 369 A 146 146 0 0 0 398 302" fill="none" stroke="#F5C877" stroke-width="5" stroke-linecap="round" opacity="0.62"/>
+    <path d="M 130 208 A 146 146 0 0 1 305 114" fill="none" stroke="#cfe9ff" stroke-width="4" stroke-linecap="round" opacity="0.38"/>
+    <ellipse cx="196" cy="172" rx="58" ry="33" transform="rotate(-32 196 172)" fill="#ffffff" opacity="0.5"/>
+    <ellipse cx="175" cy="148" rx="20" ry="10" transform="rotate(-34 175 148)" fill="#ffffff" opacity="0.78"/>
+    <circle cx="322" cy="350" r="9" fill="#ffd78a" opacity="0.38"/>
+    <circle cx="256" cy="256" r="58" fill="url(#disc)"/>
+    <circle cx="256" cy="256" r="58" fill="none" stroke="#000000" stroke-opacity="0.16" stroke-width="2"/>
+    <text x="256" y="281" text-anchor="middle" font-family="'Arial Black','Arial',sans-serif" font-weight="900" font-size="74" fill="#16181c">8</text>
+  </g>
+</svg>
