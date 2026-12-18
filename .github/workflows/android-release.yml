@@ -209,8 +209,8 @@ jobs:
           mkdir -p out
           APK=android/app/build/outputs/apk/release/app-release.apk
           test -f "$APK"
-          cp "$APK" "out/ApexCueClub-v${VERSION_NAME}.apk"
-          sha256sum "out/ApexCueClub-v${VERSION_NAME}.apk" | tee out/SHA256SUMS.txt
+          cp "$APK" "out/ApexCueClub-v${VERSION_NAME}-android.apk"
+          sha256sum "out/ApexCueClub-v${VERSION_NAME}-android.apk" | tee out/SHA256SUMS.txt
           ls -la out
 
       - name: Upload APK artifact

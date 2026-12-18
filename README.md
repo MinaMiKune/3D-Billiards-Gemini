@@ -6,7 +6,7 @@
 
 一款 3D 物理引擎台球竞技游戏：真实光源氛围、振动触感反馈、三档 AI 难度、局域网实时对战与新手交互教程，手机横竖屏与电脑浏览器都能玩。
 
-- 最新版本：**v1.0.6**（2026-12-18）
+- 最新版本：**v1.0.7**（2026-12-18）
 - 发行包下载：[GitHub Releases](https://github.com/MinaMiKune/3D-Billiards-Gemini/releases)
 - 项目仓库：[MinaMiKune/3D-Billiards-Gemini](https://github.com/MinaMiKune/3D-Billiards-Gemini)
 
@@ -16,7 +16,12 @@
 
 ## 最新资讯
 
-**v1.0.6（当前版本）**
+**v1.0.7（当前版本）**
+- 全新应用图标：立体 8 号球 + 金色光环，桌面启动图标与启动画面同步焕新。
+- 发行包文件更名为 `ApexCueClub-v版本号-android.apk`，下载时更易辨认平台版本。
+- 玩法与体验与 1.0.6 一致（含锦标赛亮白过曝修复、音频破音消除、后台自动暂停音乐）。
+
+**v1.0.6**
 - 修复「锦标赛亮白」光照档位过曝、发白看不清的问题，画面恢复通透。
 - 优化音频输出，消除开球、连续碰撞时的破音与杂音。
 - 应用切到后台自动暂停音乐，回到前台自动续播。
@@ -111,7 +116,7 @@
 
 ### 方式一：Android 安装包（推荐）
 
-1. 打开 [Releases](https://github.com/MinaMiKune/3D-Billiards-Gemini/releases)，下载最新 `ApexCueClub-v1.0.6.apk`。
+1. 打开 [Releases](https://github.com/MinaMiKune/3D-Billiards-Gemini/releases)，下载最新 `ApexCueClub-v1.0.7-android.apk`。
 2. 在手机上点击安装包，按提示允许「安装未知来源应用」。
 3. 安装完成后打开「巅峰桌球」即可游玩；后续新版本直接覆盖安装，无需卸载。
 4. （可选）校对完整性：`SHA256SUMS.txt` 与安装包放在同一目录，校验值一致即文件完整。
@@ -151,11 +156,16 @@
 
 ## 发行版更新说明
 
-- 发行包统一发布在 [Releases](https://github.com/MinaMiKune/3D-Billiards-Gemini/releases)，文件名格式为 `ApexCueClub-v版本号.apk`，并附带 `SHA256SUMS.txt` 校验文件。
+- 发行包统一发布在 [Releases](https://github.com/MinaMiKune/3D-Billiards-Gemini/releases)，文件名格式为 `ApexCueClub-v版本号-android.apk`，并附带 `SHA256SUMS.txt` 校验文件。
 - 升级方式：下载新 APK 直接覆盖安装；版本号（versionCode）递增，可平滑升级。
 - 版本号规则：`主版本.次版本.修订号`，当前为 1.0.x 系列。
 
 ## 版本变更记录
+
+### v1.0.7 — 2026-12-18
+- 启用全新应用图标：立体 8 号球 + 金色光环，桌面启动图标、启动画面与网页图标同步更新。
+- 发行包文件更名为 `ApexCueClub-v版本号-android.apk`（旧版为 `ApexCueClub-v版本号.apk`）。
+- 游戏内容与 v1.0.6 一致。
 
 ### v1.0.6 — 2026-12-18
 - 修复「锦标赛亮白」光照档位过曝、画面发白的问题（木框反光与灯光重新平衡）。
