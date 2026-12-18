@@ -10,8 +10,11 @@ import {
 import {
   createBallTexture,
   createContactShadowTexture,
+  createFeltBumpTexture,
   createFeltTexture,
   createFloorTexture,
+  createLightBeamTexture,
+  createWoodRoughnessTexture,
   createWoodTexture,
 } from './textures';
 import { ClothPreset } from './types';
@@ -22,10 +25,74 @@ export interface TableAssets {
   cushionMaterial: THREE.MeshStandardMaterial;
   lampGroup: THREE.Group;
   lampBulbMaterials: THREE.MeshStandardMaterial[];
+  lampBeamMaterials: THREE.MeshBasicMaterial[];
+  pocketGlowMaterials: THREE.MeshBasicMaterial[];
   cueGroup: THREE.Group;
   ballMeshes: Map<number, THREE.Mesh>;
   ballShadows: Map<number, THREE.Mesh>;
+  ballShadowMaterials: Map<number, THREE.MeshBasicMaterial>;
   dispose: () => void;
+}
+
+/**
+ * Procedural Billiard-Hall IBL environment scene for PMREMGenerator.
+ * Gives glossy phenolic balls and brass trim realistic 3-lamp overhead specular reflections.
+ */
+export function createHallEnvironmentScene(): { scene: THREE.Scene; dispose: () => void } {
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x0b0e14);
+
+  const items: { dispose: () => void }[] = [];
+  const keep = <T extends { dispose: () => void }>(obj: T): T => {
+    items.push(obj);
+    return obj;
+  };
+
+  // Warm dark room enclosure
+  const roomGeo = keep(new THREE.BoxGeometry(12, 7, 10));
+  const roomMat = keep(
+    new THREE.MeshBasicMaterial({
+      color: 0x151922,
+      side: THREE.BackSide,
+    })
+  );
+  envScene.add(new THREE.Mesh(roomGeo, roomMat));
+
+  // Subtle floor bounce strip
+  const floorBounceGeo = keep(new THREE.PlaneGeometry(8, 5));
+  const floorBounceMat = keep(new THREE.MeshBasicMaterial({ color: 0x1e1812 }));
+  const floorBounce = new THREE.Mesh(floorBounceGeo, floorBounceMat);
+  floorBounce.rotation.x = -Math.PI / 2;
+  floorBounce.position.y = -2.4;
+  envScene.add(floorBounce);
+
+  // 3 luminous overhead billiard lamp panels (reflected cleanly in every glossy ball!)
+  const panelGeo = keep(new THREE.PlaneGeometry(0.9, 0.72));
+  const panelMat = keep(new THREE.MeshBasicMaterial({ color: 0xfff0d4, side: THREE.DoubleSide }));
+  panelMat.color.multiplyScalar(3.4);
+  [-1.5, 0, 1.5].forEach((px) => {
+    const p = new THREE.Mesh(panelGeo, panelMat);
+    p.rotation.x = Math.PI / 2;
+    p.position.set(px, 3.0, 0);
+    envScene.add(p);
+  });
+
+  // Soft side accent wall panels (warm amber + cool slate separation)
+  const accentGeo = keep(new THREE.PlaneGeometry(5.5, 1.4));
+  const warmMat = keep(new THREE.MeshBasicMaterial({ color: 0x3b2616, side: THREE.DoubleSide }));
+  const warmWall = new THREE.Mesh(accentGeo, warmMat);
+  warmWall.position.set(0, 0.4, -4.5);
+  envScene.add(warmWall);
+
+  const coolMat = keep(new THREE.MeshBasicMaterial({ color: 0x1c2b42, side: THREE.DoubleSide }));
+  const coolWall = new THREE.Mesh(accentGeo, coolMat);
+  coolWall.position.set(0, 0.4, 4.5);
+  envScene.add(coolWall);
+
+  return {
+    scene: envScene,
+    dispose: () => items.forEach((i) => i.dispose()),
+  };
 }
 
 export function buildBilliardSceneAssets(
@@ -76,10 +143,13 @@ export function buildBilliardSceneAssets(
   scene.add(tableGroup);
 
   const feltTex = track(createFeltTexture(initialCloth, maxAnisotropy));
+  const feltBumpTex = track(createFeltBumpTexture(maxAnisotropy));
   const feltMaterial = track(
     new THREE.MeshStandardMaterial({
       map: feltTex,
-      roughness: 0.92,
+      bumpMap: feltBumpTex,
+      bumpScale: 0.0022,
+      roughness: 0.9,
       metalness: 0.02,
     })
   );
@@ -95,7 +165,9 @@ export function buildBilliardSceneAssets(
   const cushionMaterial = track(
     new THREE.MeshStandardMaterial({
       color: new THREE.Color('#13583B'),
-      roughness: 0.88,
+      bumpMap: feltBumpTex,
+      bumpScale: 0.0018,
+      roughness: 0.86,
       metalness: 0.02,
     })
   );
@@ -135,13 +207,16 @@ export function buildBilliardSceneAssets(
 
   // 3. Mahogany Outer Hardwood Rails
   const woodTex = track(createWoodTexture(maxAnisotropy));
+  const woodRoughTex = track(createWoodRoughnessTexture(maxAnisotropy));
   const woodMat = track(
     new THREE.MeshPhysicalMaterial({
       map: woodTex,
-      roughness: 0.28,
-      metalness: 0.05,
-      clearcoat: 0.55,
-      clearcoatRoughness: 0.22,
+      roughnessMap: woodRoughTex,
+      roughness: 0.34,
+      metalness: 0.04,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 1.2,
     })
   );
 
@@ -207,6 +282,9 @@ export function buildBilliardSceneAssets(
     })
   );
 
+  const pocketGlowMaterials: THREE.MeshBasicMaterial[] = [];
+  const pocketGlowGeo = track(new THREE.RingGeometry(0.048, 0.088, 28));
+
   POCKETS.forEach((p) => {
     const wellGeo = track(new THREE.CylinderGeometry(p.radius * 0.95, p.radius * 0.78, 0.08, 24));
     const well = new THREE.Mesh(wellGeo, pocketWellMat);
@@ -233,6 +311,22 @@ export function buildBilliardSceneAssets(
     collar.rotation.x = -Math.PI / 2;
     collar.position.set(p.x, 0.002, p.z);
     tableGroup.add(collar);
+
+    const glowMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0xf4c76b,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    pocketGlowMaterials.push(glowMat);
+    const glowMesh = new THREE.Mesh(pocketGlowGeo, glowMat);
+    glowMesh.rotation.x = -Math.PI / 2;
+    glowMesh.position.set(p.x, 0.004, p.z);
+    tableGroup.add(glowMesh);
   });
 
   // 6. Table Cabinet Apron & 4 Tapered Hardwood Legs with Brass Feet
@@ -288,7 +382,10 @@ export function buildBilliardSceneAssets(
   );
   const shadeGeo = track(new THREE.ConeGeometry(0.18, 0.14, 24, 1, true));
   const bulbGeo = track(new THREE.SphereGeometry(0.042, 16, 12));
+  const beamGeo = track(new THREE.ConeGeometry(0.68, 1.38, 28, 1, true));
+  const beamTex = track(createLightBeamTexture());
   const lampBulbMaterials: THREE.MeshStandardMaterial[] = [];
+  const lampBeamMaterials: THREE.MeshBasicMaterial[] = [];
 
   [-0.68, 0, 0.68].forEach((sx) => {
     const shade = new THREE.Mesh(shadeGeo, shadeMat);
@@ -312,24 +409,41 @@ export function buildBilliardSceneAssets(
     const bulb = new THREE.Mesh(bulbGeo, bulbMat);
     bulb.position.set(sx, -0.08, 0);
     lampGroup.add(bulb);
+
+    const beamMat = track(
+      new THREE.MeshBasicMaterial({
+        map: beamTex,
+        color: 0xffd599,
+        transparent: true,
+        opacity: 0.1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    lampBeamMaterials.push(beamMat);
+    const beam = new THREE.Mesh(beamGeo, beamMat);
+    beam.position.set(sx, -0.81, 0);
+    lampGroup.add(beam);
   });
 
   // 8. 16 Phenolic Billiard Balls + Contact Shadow Discs
   const ballGeo = track(new THREE.SphereGeometry(BALL_RADIUS, 32, 24));
-  const shadowPlaneGeo = track(new THREE.PlaneGeometry(BALL_RADIUS * 2.5, BALL_RADIUS * 2.5));
+  const shadowPlaneGeo = track(new THREE.PlaneGeometry(BALL_RADIUS * 2.85, BALL_RADIUS * 2.85));
   const ballMeshes = new Map<number, THREE.Mesh>();
   const ballShadows = new Map<number, THREE.Mesh>();
+  const ballShadowMaterials = new Map<number, THREE.MeshBasicMaterial>();
 
   for (let id = 0; id <= 15; id++) {
     const tex = track(createBallTexture(id, maxAnisotropy));
     const mat = track(
       new THREE.MeshPhysicalMaterial({
         map: tex,
-        roughness: 0.1,
+        roughness: 0.08,
         metalness: 0.02,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.06,
-        envMapIntensity: 1.15,
+        clearcoatRoughness: 0.04,
+        envMapIntensity: 1.35,
       })
     );
     const mesh = new THREE.Mesh(ballGeo, mat);
@@ -343,7 +457,7 @@ export function buildBilliardSceneAssets(
         map: contactTex,
         transparent: true,
         depthWrite: false,
-        opacity: 0.55,
+        opacity: 0.72,
       })
     );
     const sMesh = new THREE.Mesh(shadowPlaneGeo, sMat);
@@ -351,6 +465,7 @@ export function buildBilliardSceneAssets(
     sMesh.position.y = 0.0015;
     scene.add(sMesh);
     ballShadows.set(id, sMesh);
+    ballShadowMaterials.set(id, sMat);
   }
 
   // 9. Multi-part 3D Cue Stick (Tip at origin extending toward -X)
@@ -398,9 +513,12 @@ export function buildBilliardSceneAssets(
     cushionMaterial,
     lampGroup,
     lampBulbMaterials,
+    lampBeamMaterials,
+    pocketGlowMaterials,
     cueGroup,
     ballMeshes,
     ballShadows,
+    ballShadowMaterials,
     dispose: () => {
       disposables.forEach((d) => d.dispose());
     },

@@ -1,9 +1,16 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { audio } from '../game/audio';
 import { haptics } from '../game/haptics';
-import { buildBilliardSceneAssets, TableAssets } from '../game/models';
+import {
+  buildBilliardSceneAssets,
+  createHallEnvironmentScene,
+  TableAssets,
+} from '../game/models';
 import {
   BALL_RADIUS,
   computeAimPreview,
@@ -12,19 +19,25 @@ import {
   HALF_W,
   isCuePositionValid,
 } from '../game/physics';
-import { CLOTH_PALETTES, createFeltTexture } from '../game/textures';
+import {
+  CLOTH_PALETTES,
+  createFeltTexture,
+  createImpactRingTexture,
+} from '../game/textures';
 import {
   BallGroup,
   BallState,
   CameraPreset,
   ClothPreset,
   LightingPreset,
+  VfxEvent,
 } from '../game/types';
 
 interface BilliardCanvasProps {
   ballsRef: React.MutableRefObject<BallState[]>;
   aimAngleRef: React.MutableRefObject<number>;
   pullBackRef: React.MutableRefObject<number>; // 0..1 visual cue pull
+  vfxQueueRef?: React.MutableRefObject<VfxEvent[]>;
   canInteract: boolean;
   isShooting: boolean;
   ballInHand: boolean;
@@ -66,6 +79,7 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
   ballsRef,
   aimAngleRef,
   pullBackRef,
+  vfxQueueRef,
   canInteract,
   isShooting,
   ballInHand,
@@ -122,9 +136,10 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
     scene: THREE.Scene;
     renderer: THREE.WebGLRenderer;
     keyLight: THREE.DirectionalLight;
-    fillLight: THREE.SpotLight;
+    spotLights: THREE.SpotLight[];
     hemi: THREE.HemisphereLight;
     rimLight: THREE.DirectionalLight;
+    bloomPass: UnrealBloomPass | null;
   } | null>(null);
 
   const applyLightingPreset = (
@@ -134,53 +149,69 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
   ) => {
     if (preset === 'club') {
       // Warm Golden Mahogany Parlor
-      lr.scene.background = new THREE.Color(0x18100a);
-      lr.scene.fog = new THREE.FogExp2(0x18100a, 0.068);
-      lr.scene.environmentIntensity = 0.52;
+      lr.scene.background = new THREE.Color(0x160e09);
+      lr.scene.fog = new THREE.FogExp2(0x160e09, 0.068);
+      lr.scene.environmentIntensity = 0.65;
       lr.renderer.toneMappingExposure = 1.08;
+      if (lr.bloomPass) {
+        lr.bloomPass.strength = 0.28;
+        lr.bloomPass.threshold = 0.88;
+      }
 
       lr.keyLight.color.setHex(0xffd296);
-      lr.keyLight.intensity = 2.6;
-      lr.keyLight.position.set(0.45, 2.5, 0.55);
+      lr.keyLight.intensity = 2.4;
+      lr.keyLight.position.set(0.58, 1.85, 0.62);
 
-      lr.fillLight.color.setHex(0xffbf70);
-      lr.fillLight.intensity = 5.2;
-      lr.fillLight.angle = 0.88; // ~1.88m radius warm wash
-      lr.fillLight.penumbra = 0.65;
-      lr.fillLight.decay = 1.15;
+      lr.spotLights.forEach((sp) => {
+        sp.color.setHex(0xffc272);
+        sp.intensity = 3.1;
+        sp.angle = 0.72;
+        sp.penumbra = 0.68;
+        sp.decay = 1.15;
+      });
 
       lr.hemi.color.setHex(0xffd7a3);
       lr.hemi.groundColor.setHex(0x3a2010);
-      lr.hemi.intensity = 0.62;
+      lr.hemi.intensity = 0.58;
 
       lr.rimLight.color.setHex(0xffa458);
-      lr.rimLight.intensity = 0.9;
+      lr.rimLight.intensity = 0.95;
 
       assets.lampBulbMaterials.forEach((m) => {
         m.color.setHex(0xffebbf);
         m.emissive.setHex(0xffb454);
-        m.emissiveIntensity = 2.8;
+        m.emissiveIntensity = 2.9;
+      });
+      assets.lampBeamMaterials.forEach((m) => {
+        m.color.setHex(0xffc87a);
+        m.opacity = 0.11;
       });
     } else if (preset === 'championship') {
       // Crisp 5800K Broadcast Arena Daylight
-      lr.scene.background = new THREE.Color(0x1e2c3a);
-      lr.scene.fog = new THREE.FogExp2(0x1e2c3a, 0.026);
+      lr.scene.background = new THREE.Color(0x1b2836);
+      lr.scene.fog = new THREE.FogExp2(0x1b2836, 0.025);
       lr.scene.environmentIntensity = 1.25;
-      lr.renderer.toneMappingExposure = 1.32;
+      lr.renderer.toneMappingExposure = 1.28;
+      if (lr.bloomPass) {
+        lr.bloomPass.strength = 0.22;
+        lr.bloomPass.threshold = 0.92;
+      }
 
       lr.keyLight.color.setHex(0xffffff);
-      lr.keyLight.intensity = 3.8;
-      lr.keyLight.position.set(0.15, 2.9, 0.25);
+      lr.keyLight.intensity = 3.4;
+      lr.keyLight.position.set(0.32, 2.35, 0.38);
 
-      lr.fillLight.color.setHex(0xf2f8ff);
-      lr.fillLight.intensity = 6.2;
-      lr.fillLight.angle = 1.18; // broad tournament arena flood
-      lr.fillLight.penumbra = 0.85;
-      lr.fillLight.decay = 0.85;
+      lr.spotLights.forEach((sp) => {
+        sp.color.setHex(0xf4f9ff);
+        sp.intensity = 3.9;
+        sp.angle = 0.96;
+        sp.penumbra = 0.85;
+        sp.decay = 0.9;
+      });
 
       lr.hemi.color.setHex(0xe8f3ff);
       lr.hemi.groundColor.setHex(0x4a5b6e);
-      lr.hemi.intensity = 1.45;
+      lr.hemi.intensity = 1.38;
 
       lr.rimLight.color.setHex(0xbbe2ff);
       lr.rimLight.intensity = 1.45;
@@ -188,36 +219,50 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       assets.lampBulbMaterials.forEach((m) => {
         m.color.setHex(0xffffff);
         m.emissive.setHex(0xd6ecff);
-        m.emissiveIntensity = 4.2;
+        m.emissiveIntensity = 3.6;
+      });
+      assets.lampBeamMaterials.forEach((m) => {
+        m.color.setHex(0xdceeff);
+        m.opacity = 0.06;
       });
     } else {
-      // Midnight Jazz Noir: tight dramatic overhead cone + deep indigo-black surroundings
+      // Midnight Jazz Noir: dramatic 3-cone overhead pools + deep indigo-black hall + cool rim
       lr.scene.background = new THREE.Color(0x030408);
       lr.scene.fog = new THREE.FogExp2(0x030408, 0.165);
-      lr.scene.environmentIntensity = 0.2;
-      lr.renderer.toneMappingExposure = 0.96;
+      lr.scene.environmentIntensity = 0.26;
+      lr.renderer.toneMappingExposure = 0.98;
+      if (lr.bloomPass) {
+        lr.bloomPass.strength = 0.42;
+        lr.bloomPass.threshold = 0.84;
+      }
 
       lr.keyLight.color.setHex(0xffb56b);
-      lr.keyLight.intensity = 0.85;
-      lr.keyLight.position.set(0.2, 2.35, 0.3);
+      lr.keyLight.intensity = 1.05;
+      lr.keyLight.position.set(0.62, 1.65, 0.55);
 
-      lr.fillLight.color.setHex(0xffae52);
-      lr.fillLight.intensity = 9.2;
-      lr.fillLight.angle = 0.72; // ~1.36m radius tight pool-table spotlight cone
-      lr.fillLight.penumbra = 0.48;
-      lr.fillLight.decay = 1.35;
+      lr.spotLights.forEach((sp) => {
+        sp.color.setHex(0xffaa4c);
+        sp.intensity = 5.4;
+        sp.angle = 0.56;
+        sp.penumbra = 0.52;
+        sp.decay = 1.35;
+      });
 
       lr.hemi.color.setHex(0x283c66);
       lr.hemi.groundColor.setHex(0x06040a);
-      lr.hemi.intensity = 0.22;
+      lr.hemi.intensity = 0.2;
 
       lr.rimLight.color.setHex(0x5288ff);
-      lr.rimLight.intensity = 1.65;
+      lr.rimLight.intensity = 1.75;
 
       assets.lampBulbMaterials.forEach((m) => {
         m.color.setHex(0xffdca8);
         m.emissive.setHex(0xff8e2b);
-        m.emissiveIntensity = 1.6;
+        m.emissiveIntensity = 2.4;
+      });
+      assets.lampBeamMaterials.forEach((m) => {
+        m.color.setHex(0xffaa44);
+        m.opacity = 0.17;
       });
     }
   };
@@ -259,8 +304,10 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.toneMappingExposure = 1.08;
+    renderer.setPixelRatio(
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.85)
+    );
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
@@ -270,11 +317,14 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b0e11);
-    scene.fog = new THREE.FogExp2(0x0b0e11, 0.075);
+    scene.background = new THREE.Color(0x160e09);
+    scene.fog = new THREE.FogExp2(0x160e09, 0.068);
 
+    const hallEnv = createHallEnvironmentScene();
     const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const envRT = pmrem.fromScene(hallEnv.scene, 0.04);
+    scene.environment = envRT.texture;
+    hallEnv.dispose();
     pmrem.dispose();
 
     const width = container.clientWidth || window.innerWidth;
@@ -293,33 +343,76 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
     const currentLook = new THREE.Vector3(0, 0, 0);
     camera.lookAt(currentLook);
 
-    // 3-Point Pool-Hall Lighting Rig
-    const hemi = new THREE.HemisphereLight(0x8aa8c7, 0x281c14, 0.72);
+    // 5-Light Billiard Rig (Grazing Shadow Key + 3 Overhead Shade SpotLights + Hemi + Rim)
+    const hemi = new THREE.HemisphereLight(0xffd7a3, 0x3a2010, 0.58);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xffe7c2, 2.4);
-    keyLight.position.set(0.35, 2.6, 0.45);
+    const keyLight = new THREE.DirectionalLight(0xffd296, 2.4);
+    keyLight.position.set(0.58, 1.85, 0.62);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(2048, 2048);
-    keyLight.shadow.camera.near = 0.5;
-    keyLight.shadow.camera.far = 6;
-    keyLight.shadow.camera.left = -1.75;
-    keyLight.shadow.camera.right = 1.75;
-    keyLight.shadow.camera.top = 1.1;
-    keyLight.shadow.camera.bottom = -1.1;
-    keyLight.shadow.bias = -0.0005;
-    keyLight.shadow.normalBias = 0.015;
+    keyLight.shadow.radius = 2.6;
+    keyLight.shadow.camera.near = 0.4;
+    keyLight.shadow.camera.far = 5.5;
+    keyLight.shadow.camera.left = -1.55;
+    keyLight.shadow.camera.right = 1.55;
+    keyLight.shadow.camera.top = 0.92;
+    keyLight.shadow.camera.bottom = -0.92;
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.normalBias = 0.012;
     scene.add(keyLight);
 
-    const fillLight = new THREE.SpotLight(0xffd49e, 3.2, 7.5, 0.88, 0.65, 1.15);
-    fillLight.position.set(0, 1.55, 0);
-    fillLight.target.position.set(0, 0, 0);
-    scene.add(fillLight);
-    scene.add(fillLight.target);
+    const spotLights: THREE.SpotLight[] = [-0.68, 0, 0.68].map((sx, idx) => {
+      const sp = new THREE.SpotLight(0xffc272, 3.1, 6.2, 0.72, 0.68, 1.15);
+      sp.position.set(sx, 1.44, 0);
+      sp.target.position.set(sx * 0.85, 0, 0);
+      if (idx === 1 && !isSoftwareGl) {
+        sp.castShadow = true;
+        sp.shadow.mapSize.set(1024, 1024);
+        sp.shadow.camera.near = 0.5;
+        sp.shadow.camera.far = 3.2;
+        sp.shadow.bias = -0.0006;
+        sp.shadow.normalBias = 0.015;
+      }
+      scene.add(sp);
+      scene.add(sp.target);
+      return sp;
+    });
 
-    const rimLight = new THREE.DirectionalLight(0x9bc4f2, 0.7);
-    rimLight.position.set(-1.6, 1.4, -1.5);
+    const rimLight = new THREE.DirectionalLight(0xffa458, 0.95);
+    rimLight.position.set(-1.6, 1.35, -1.45);
     scene.add(rimLight);
+
+    // Optional Post-Processing Composer (Bloom + ACES Output) on Hardware WebGL
+    let composer: EffectComposer | null = null;
+    let bloomPass: UnrealBloomPass | null = null;
+    let renderPass: RenderPass | null = null;
+    let outputPass: OutputPass | null = null;
+    let composerRT: THREE.WebGLRenderTarget | null = null;
+
+    if (!isSoftwareGl) {
+      const maxSamples = renderer.capabilities.maxSamples || 0;
+      composerRT = new THREE.WebGLRenderTarget(
+        Math.max(1, Math.floor(width * renderer.getPixelRatio())),
+        Math.max(1, Math.floor(height * renderer.getPixelRatio())),
+        {
+          type: THREE.HalfFloatType,
+          samples: renderer.capabilities.isWebGL2 ? Math.min(2, maxSamples) : 0,
+        }
+      );
+      composer = new EffectComposer(renderer, composerRT);
+      renderPass = new RenderPass(scene, camera);
+      bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(width, height),
+        0.28,
+        0.45,
+        0.88
+      );
+      outputPass = new OutputPass();
+      composer.addPass(renderPass);
+      composer.addPass(bloomPass);
+      composer.addPass(outputPass);
+    }
 
     const assets = buildBilliardSceneAssets(
       scene,
@@ -327,7 +420,15 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       stateRef.current.cloth
     );
     assetsRef.current = assets;
-    lightsRef.current = { scene, renderer, keyLight, fillLight, hemi, rimLight };
+    lightsRef.current = {
+      scene,
+      renderer,
+      keyLight,
+      spotLights,
+      hemi,
+      rimLight,
+      bloomPass,
+    };
     applyLightingPreset(stateRef.current.lighting, lightsRef.current, assets);
 
     // Aiming Guide Overlays (3D lines + Ghost Ball + Validity Ring)
@@ -397,6 +498,34 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
     ballInHandRing.rotation.x = -Math.PI / 2;
     ballInHandRing.position.y = 0.0035;
     scene.add(ballInHandRing);
+
+    // Pooled Impact Shockwave Rings (Cue strike + Ball-to-Ball collision VFX)
+    const vfxTex = createImpactRingTexture();
+    const vfxGeo = new THREE.PlaneGeometry(0.16, 0.16);
+    interface VfxSlot {
+      mesh: THREE.Mesh;
+      mat: THREE.MeshBasicMaterial;
+      age: number;
+      duration: number;
+      maxScale: number;
+      active: boolean;
+    }
+    const vfxPool: VfxSlot[] = Array.from({ length: 10 }, () => {
+      const mat = new THREE.MeshBasicMaterial({
+        map: vfxTex,
+        color: 0xffe4a0,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(vfxGeo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.visible = false;
+      scene.add(mesh);
+      return { mesh, mat, age: 0, duration: 0.28, maxScale: 1, active: false };
+    });
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
@@ -511,6 +640,8 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      composer?.setSize(w, h);
+      bloomPass?.resolution.set(w, h);
       stateRef.current.onOrientationChange(w < h);
     };
     window.addEventListener('resize', handleResize);
@@ -557,11 +688,14 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       const isPortrait = w < h;
       const aspect = w / Math.max(1, h);
 
-      // 1. Update all 16 ball transforms & shadows
+      // 1. Update all 16 ball transforms & dynamic contact shadows
+      const shadowShiftX = -keyLight.position.x * 0.0065;
+      const shadowShiftZ = -keyLight.position.z * 0.0065;
       for (const b of balls) {
         const mesh = assets.ballMeshes.get(b.id);
         const shadow = assets.ballShadows.get(b.id);
-        if (!mesh || !shadow) continue;
+        const shadowMat = assets.ballShadowMaterials.get(b.id);
+        if (!mesh || !shadow || !shadowMat) continue;
 
         if (b.pocketed && b.dropProgress >= 1) {
           mesh.visible = false;
@@ -571,8 +705,62 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
           mesh.position.set(b.x, b.y, b.z);
           mesh.quaternion.set(b.qx, b.qy, b.qz, b.qw);
 
-          shadow.visible = !b.pocketed;
-          shadow.position.set(b.x, 0.0015, b.z);
+          const fade = b.pocketed ? Math.max(0, 1 - b.dropProgress) : 1;
+          shadow.visible = fade > 0.02;
+          shadow.position.set(b.x + shadowShiftX, 0.0015, b.z + shadowShiftZ);
+          shadow.scale.setScalar(0.6 + fade * 0.4);
+          shadowMat.opacity = 0.74 * fade;
+        }
+      }
+
+      // 1b. Drain VFX queue & animate shockwave / pocket glow ripples
+      if (vfxQueueRef && vfxQueueRef.current.length > 0) {
+        const queued = vfxQueueRef.current.splice(0, vfxQueueRef.current.length);
+        for (const ev of queued) {
+          if (ev.kind === 'pocket' && ev.pocketIndex !== undefined) {
+            const pMat = assets.pocketGlowMaterials[ev.pocketIndex];
+            if (pMat) {
+              pMat.color.setHex(0xf6c968);
+              pMat.opacity = 0.92;
+            }
+          } else {
+            const slot = vfxPool.find((s) => !s.active);
+            if (slot) {
+              slot.active = true;
+              slot.age = 0;
+              slot.duration = ev.kind === 'cue' ? 0.28 : 0.24;
+              slot.maxScale =
+                ev.kind === 'cue'
+                  ? 0.75 + ev.impulse * 0.65
+                  : 0.55 + ev.impulse * 0.95;
+              slot.mat.color.setHex(ev.kind === 'cue' ? 0x9be7ff : 0xffe09a);
+              slot.mat.opacity = 0.75;
+              slot.mesh.position.set(ev.x, 0.0045, ev.z);
+              slot.mesh.scale.setScalar(0.25);
+              slot.mesh.visible = true;
+            }
+          }
+        }
+      }
+
+      for (const slot of vfxPool) {
+        if (!slot.active) continue;
+        slot.age += delta;
+        const p = slot.age / slot.duration;
+        if (p >= 1) {
+          slot.active = false;
+          slot.mesh.visible = false;
+        } else {
+          const ease = 1 - Math.pow(1 - p, 3);
+          slot.mesh.scale.setScalar(0.25 + ease * slot.maxScale);
+          slot.mat.opacity = (1 - p) * 0.68;
+        }
+      }
+
+      for (const pMat of assets.pocketGlowMaterials) {
+        if (pMat.opacity > 0.005) {
+          pMat.opacity *= Math.exp(-delta * 5.2);
+          if (pMat.opacity < 0.005) pMat.opacity = 0;
         }
       }
 
@@ -756,7 +944,11 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       void HALF_L;
       void HALF_W;
 
-      renderer.render(scene, camera);
+      if (composer) {
+        composer.render();
+      } else {
+        renderer.render(scene, camera);
+      }
       if (isSoftwareGl) afterDraw(tick);
       else frameId = requestAnimationFrame(tick);
     };
@@ -786,6 +978,15 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       ghostMat.dispose();
       ballInHandRingGeo.dispose();
       ballInHandRingMat.dispose();
+      vfxGeo.dispose();
+      vfxTex.dispose();
+      vfxPool.forEach((s) => s.mat.dispose());
+      envRT.dispose();
+      composer?.dispose();
+      composerRT?.dispose();
+      bloomPass?.dispose();
+      renderPass?.dispose();
+      outputPass?.dispose();
       assets.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
@@ -794,7 +995,7 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       assetsRef.current = null;
       lightsRef.current = null;
     };
-  }, [aimAngleRef, ballsRef, pullBackRef]);
+  }, [aimAngleRef, ballsRef, pullBackRef, vfxQueueRef]);
 
   return (
     <div

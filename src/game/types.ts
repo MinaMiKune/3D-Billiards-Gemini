@@ -43,6 +43,14 @@ export interface PhysicsEvent {
   pocketIndex?: number;
 }
 
+export interface VfxEvent {
+  kind: 'cue' | 'hit' | 'pocket';
+  x: number;
+  z: number;
+  impulse: number;
+  pocketIndex?: number;
+}
+
 export interface ShotOutcome {
   pocketedBalls: number[];
   firstHitBallId: number | null;

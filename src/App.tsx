@@ -37,6 +37,7 @@ import {
   PhysicsEvent,
   PlayerTurn,
   ShotInput,
+  VfxEvent,
 } from './game/types';
 
 const SETTINGS_STORAGE_KEY = 'apex_cue_settings_v1';
@@ -125,6 +126,7 @@ export function App() {
   const aimAngleRef = useRef<number>(0);
   const pullBackRef = useRef<number>(0);
   const trackerRef = useRef<ShotTracker>(createShotTracker());
+  const vfxQueueRef = useRef<VfxEvent[]>([]);
 
   const [match, setMatch] = useState<MatchState>(() =>
     createMatchState('ai', 'medium', settings.playerName, '中级 AI')
@@ -249,6 +251,15 @@ export function App() {
 
     trackerRef.current = createShotTracker();
     applyShotToCueBall(balls, shot);
+    const cueAfter = balls.find((b) => b.id === 0);
+    if (cueAfter) {
+      vfxQueueRef.current.push({
+        kind: 'cue',
+        x: cueAfter.x,
+        z: cueAfter.z,
+        impulse: shot.power,
+      });
+    }
     audio.playCueStrike(shot.power);
     haptics.cueStrike(shot.power);
 
@@ -289,12 +300,33 @@ export function App() {
         if (ev.type === 'ball_hit') {
           audio.playBallHit(ev.impulse);
           haptics.ballCollision(ev.impulse);
+          if (ev.impulse > 0.12 && ev.ballB !== undefined) {
+            const bA = ballsRef.current.find((b) => b.id === ev.ballA);
+            const bB = ballsRef.current.find((b) => b.id === ev.ballB);
+            if (bA && bB) {
+              vfxQueueRef.current.push({
+                kind: 'hit',
+                x: (bA.x + bB.x) * 0.5,
+                z: (bA.z + bB.z) * 0.5,
+                impulse: ev.impulse,
+              });
+            }
+          }
         } else if (ev.type === 'cushion_hit') {
           audio.playCushionHit(ev.impulse);
           haptics.cushionBounce(ev.impulse);
         } else if (ev.type === 'pocket') {
           audio.playPocketDrop();
           haptics.pocketDrop();
+          if (ev.pocketIndex !== undefined) {
+            vfxQueueRef.current.push({
+              kind: 'pocket',
+              x: 0,
+              z: 0,
+              impulse: ev.impulse,
+              pocketIndex: ev.pocketIndex,
+            });
+          }
         }
       }
 
@@ -724,6 +756,7 @@ export function App() {
         ballsRef={ballsRef}
         aimAngleRef={aimAngleRef}
         pullBackRef={pullBackRef}
+        vfxQueueRef={vfxQueueRef}
         canInteract={canInteractCanvas}
         isShooting={match.isShooting}
         ballInHand={match.ballInHand}
