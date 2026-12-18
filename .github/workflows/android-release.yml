@@ -120,6 +120,10 @@ jobs:
 
           vname = os.environ["VERSION_NAME"]
           vcode = os.environ["VERSION_CODE"]
+          if not re.fullmatch(r"[0-9]+", vcode or "") or int(vcode) <= 0:
+              raise SystemExit("version_code must be a positive integer, got: %r" % vcode)
+          if not vname or not re.fullmatch(r"[0-9A-Za-z._-]+", vname):
+              raise SystemExit("version_name is invalid: %r" % vname)
           gradle = "android/app/build.gradle"
           manifest = "android/app/src/main/AndroidManifest.xml"
 
