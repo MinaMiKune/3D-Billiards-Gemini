@@ -23,6 +23,7 @@ import {
   CLOTH_PALETTES,
   createFeltTexture,
   createImpactRingTexture,
+  createParticleDotTexture,
 } from '../game/textures';
 import {
   BallGroup,
@@ -154,8 +155,8 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       lr.scene.environmentIntensity = 0.65;
       lr.renderer.toneMappingExposure = 1.08;
       if (lr.bloomPass) {
-        lr.bloomPass.strength = 0.28;
-        lr.bloomPass.threshold = 0.88;
+        lr.bloomPass.strength = 0.62;
+        lr.bloomPass.threshold = 0.62;
       }
 
       lr.keyLight.color.setHex(0xffd296);
@@ -193,8 +194,8 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       lr.scene.environmentIntensity = 1.25;
       lr.renderer.toneMappingExposure = 1.28;
       if (lr.bloomPass) {
-        lr.bloomPass.strength = 0.22;
-        lr.bloomPass.threshold = 0.92;
+        lr.bloomPass.strength = 0.55;
+        lr.bloomPass.threshold = 0.66;
       }
 
       lr.keyLight.color.setHex(0xffffff);
@@ -232,8 +233,8 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       lr.scene.environmentIntensity = 0.26;
       lr.renderer.toneMappingExposure = 0.98;
       if (lr.bloomPass) {
-        lr.bloomPass.strength = 0.42;
-        lr.bloomPass.threshold = 0.84;
+        lr.bloomPass.strength = 0.8;
+        lr.bloomPass.threshold = 0.58;
       }
 
       lr.keyLight.color.setHex(0xffb56b);
@@ -404,9 +405,9 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       renderPass = new RenderPass(scene, camera);
       bloomPass = new UnrealBloomPass(
         new THREE.Vector2(width, height),
-        0.28,
-        0.45,
-        0.88
+        0.62,
+        0.55,
+        0.62
       );
       outputPass = new OutputPass();
       composer.addPass(renderPass);
@@ -526,6 +527,75 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       scene.add(mesh);
       return { mesh, mat, age: 0, duration: 0.28, maxScale: 1, active: false };
     });
+
+    // Pooled Impact Spark Particles (short-lived glowing dots bursting on cue strike / collisions)
+    const sparkTex = createParticleDotTexture();
+    const sparkGeo = new THREE.PlaneGeometry(0.045, 0.045);
+    interface SparkSlot {
+      mesh: THREE.Mesh;
+      mat: THREE.MeshBasicMaterial;
+      vx: number;
+      vz: number;
+      age: number;
+      life: number;
+      size: number;
+      active: boolean;
+    }
+    const sparkPool: SparkSlot[] = Array.from({ length: 72 }, () => {
+      const mat = new THREE.MeshBasicMaterial({
+        map: sparkTex,
+        color: 0xffe4a0,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(sparkGeo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.visible = false;
+      scene.add(mesh);
+      return { mesh, mat, vx: 0, vz: 0, age: 0, life: 0.4, size: 1, active: false };
+    });
+
+    const spawnSparks = (x: number, z: number, kind: VfxEvent['kind'], impulse: number) => {
+      const count =
+        kind === 'cue'
+          ? 12 + Math.round(impulse * 8)
+          : kind === 'cushion'
+          ? 6 + Math.round(impulse * 5)
+          : 8 + Math.round(Math.min(1, impulse) * 9);
+      const color = kind === 'cue' ? 0x9be7ff : kind === 'cushion' ? 0xd6efff : 0xffd98a;
+      const speedScale =
+        kind === 'cue'
+          ? 0.42 + impulse * 0.75
+          : kind === 'cushion'
+          ? 0.22 + impulse * 0.5
+          : 0.3 + Math.min(1, impulse) * 0.75;
+      let spawned = 0;
+      for (const sp of sparkPool) {
+        if (spawned >= count) break;
+        if (sp.active) continue;
+        const ang = Math.random() * Math.PI * 2;
+        const spd = speedScale * (0.35 + Math.random() * 0.95);
+        sp.active = true;
+        sp.age = 0;
+        sp.life = 0.32 + Math.random() * 0.26;
+        sp.vx = Math.cos(ang) * spd;
+        sp.vz = Math.sin(ang) * spd;
+        sp.size = 0.55 + Math.random() * 0.85;
+        sp.mat.color.setHex(color);
+        sp.mat.opacity = 1;
+        sp.mesh.position.set(
+          x + Math.cos(ang) * 0.012,
+          0.006 + Math.random() * 0.012,
+          z + Math.sin(ang) * 0.012
+        );
+        sp.mesh.scale.setScalar(sp.size);
+        sp.mesh.visible = true;
+        spawned++;
+      }
+    };
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
@@ -713,32 +783,38 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
         }
       }
 
-      // 1b. Drain VFX queue & animate shockwave / pocket glow ripples
+      // 1b. Drain VFX queue & animate shockwave rings / spark bursts / pocket glow ripples
       if (vfxQueueRef && vfxQueueRef.current.length > 0) {
         const queued = vfxQueueRef.current.splice(0, vfxQueueRef.current.length);
         for (const ev of queued) {
           if (ev.kind === 'pocket' && ev.pocketIndex !== undefined) {
             const pMat = assets.pocketGlowMaterials[ev.pocketIndex];
             if (pMat) {
-              pMat.color.setHex(0xf6c968);
-              pMat.opacity = 0.92;
+              pMat.color.setHex(0xffe08a);
+              pMat.opacity = 1;
             }
           } else {
+            const impulse = Math.max(0, Math.min(1, ev.impulse));
             const slot = vfxPool.find((s) => !s.active);
             if (slot) {
               slot.active = true;
               slot.age = 0;
-              slot.duration = ev.kind === 'cue' ? 0.28 : 0.24;
+              slot.duration = ev.kind === 'cue' ? 0.5 : ev.kind === 'cushion' ? 0.38 : 0.46;
               slot.maxScale =
                 ev.kind === 'cue'
-                  ? 0.75 + ev.impulse * 0.65
-                  : 0.55 + ev.impulse * 0.95;
-              slot.mat.color.setHex(ev.kind === 'cue' ? 0x9be7ff : 0xffe09a);
-              slot.mat.opacity = 0.75;
+                  ? 1.7 + impulse * 1.3
+                  : ev.kind === 'cushion'
+                  ? 1.0 + impulse * 1.0
+                  : 1.4 + impulse * 1.6;
+              slot.mat.color.setHex(
+                ev.kind === 'cue' ? 0x9be7ff : ev.kind === 'cushion' ? 0xd6efff : 0xffe09a
+              );
+              slot.mat.opacity = 0.95;
               slot.mesh.position.set(ev.x, 0.0045, ev.z);
-              slot.mesh.scale.setScalar(0.25);
+              slot.mesh.scale.setScalar(0.35);
               slot.mesh.visible = true;
             }
+            spawnSparks(ev.x, ev.z, ev.kind, impulse);
           }
         }
       }
@@ -752,14 +828,32 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
           slot.mesh.visible = false;
         } else {
           const ease = 1 - Math.pow(1 - p, 3);
-          slot.mesh.scale.setScalar(0.25 + ease * slot.maxScale);
-          slot.mat.opacity = (1 - p) * 0.68;
+          slot.mesh.scale.setScalar(0.35 + ease * slot.maxScale);
+          slot.mat.opacity = Math.pow(1 - p, 1.2) * 0.95;
+        }
+      }
+
+      for (const sp of sparkPool) {
+        if (!sp.active) continue;
+        sp.age += delta;
+        const p = sp.age / sp.life;
+        if (p >= 1) {
+          sp.active = false;
+          sp.mesh.visible = false;
+        } else {
+          const drag = Math.exp(-delta * 4.2);
+          sp.vx *= drag;
+          sp.vz *= drag;
+          sp.mesh.position.x += sp.vx * delta;
+          sp.mesh.position.z += sp.vz * delta;
+          sp.mesh.scale.setScalar(sp.size * (1 - p * 0.65));
+          sp.mat.opacity = Math.pow(1 - p, 1.35);
         }
       }
 
       for (const pMat of assets.pocketGlowMaterials) {
         if (pMat.opacity > 0.005) {
-          pMat.opacity *= Math.exp(-delta * 5.2);
+          pMat.opacity *= Math.exp(-delta * 3.2);
           if (pMat.opacity < 0.005) pMat.opacity = 0;
         }
       }
@@ -981,6 +1075,9 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
       vfxGeo.dispose();
       vfxTex.dispose();
       vfxPool.forEach((s) => s.mat.dispose());
+      sparkGeo.dispose();
+      sparkTex.dispose();
+      sparkPool.forEach((s) => s.mat.dispose());
       envRT.dispose();
       composer?.dispose();
       composerRT?.dispose();

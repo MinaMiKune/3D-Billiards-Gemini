@@ -300,7 +300,7 @@ export function App() {
         if (ev.type === 'ball_hit') {
           audio.playBallHit(ev.impulse);
           haptics.ballCollision(ev.impulse);
-          if (ev.impulse > 0.12 && ev.ballB !== undefined) {
+          if (ev.impulse > 0.06 && ev.ballB !== undefined) {
             const bA = ballsRef.current.find((b) => b.id === ev.ballA);
             const bB = ballsRef.current.find((b) => b.id === ev.ballB);
             if (bA && bB) {
@@ -315,6 +315,17 @@ export function App() {
         } else if (ev.type === 'cushion_hit') {
           audio.playCushionHit(ev.impulse);
           haptics.cushionBounce(ev.impulse);
+          if (ev.impulse > 0.08) {
+            const cb = ballsRef.current.find((b) => b.id === ev.ballA);
+            if (cb) {
+              vfxQueueRef.current.push({
+                kind: 'cushion',
+                x: cb.x,
+                z: cb.z,
+                impulse: ev.impulse,
+              });
+            }
+          }
         } else if (ev.type === 'pocket') {
           audio.playPocketDrop();
           haptics.pocketDrop();

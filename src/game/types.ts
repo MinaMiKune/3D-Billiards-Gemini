@@ -44,7 +44,7 @@ export interface PhysicsEvent {
 }
 
 export interface VfxEvent {
-  kind: 'cue' | 'hit' | 'pocket';
+  kind: 'cue' | 'hit' | 'pocket' | 'cushion';
   x: number;
   z: number;
   impulse: number;
