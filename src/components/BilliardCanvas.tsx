@@ -188,23 +188,24 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
         m.opacity = 0.11;
       });
     } else if (preset === 'championship') {
-      // Crisp 5800K Broadcast Arena Daylight
+      // Crisp 5800K Broadcast Arena Daylight (kept below blow-out: exposure/env/hemi
+      // trimmed and bloom threshold kept high so bright cloth/stands do not glow)
       lr.scene.background = new THREE.Color(0x1b2836);
       lr.scene.fog = new THREE.FogExp2(0x1b2836, 0.025);
-      lr.scene.environmentIntensity = 1.25;
-      lr.renderer.toneMappingExposure = 1.28;
+      lr.scene.environmentIntensity = 0.95;
+      lr.renderer.toneMappingExposure = 1.06;
       if (lr.bloomPass) {
-        lr.bloomPass.strength = 0.55;
-        lr.bloomPass.threshold = 0.66;
+        lr.bloomPass.strength = 0.26;
+        lr.bloomPass.threshold = 0.88;
       }
 
       lr.keyLight.color.setHex(0xffffff);
-      lr.keyLight.intensity = 3.4;
+      lr.keyLight.intensity = 2.9;
       lr.keyLight.position.set(0.32, 2.35, 0.38);
 
       lr.spotLights.forEach((sp) => {
         sp.color.setHex(0xf4f9ff);
-        sp.intensity = 3.9;
+        sp.intensity = 3.3;
         sp.angle = 0.96;
         sp.penumbra = 0.85;
         sp.decay = 0.9;
@@ -212,15 +213,15 @@ export const BilliardCanvas: React.FC<BilliardCanvasProps> = ({
 
       lr.hemi.color.setHex(0xe8f3ff);
       lr.hemi.groundColor.setHex(0x4a5b6e);
-      lr.hemi.intensity = 1.38;
+      lr.hemi.intensity = 0.95;
 
       lr.rimLight.color.setHex(0xbbe2ff);
-      lr.rimLight.intensity = 1.45;
+      lr.rimLight.intensity = 1.15;
 
       assets.lampBulbMaterials.forEach((m) => {
         m.color.setHex(0xffffff);
         m.emissive.setHex(0xd6ecff);
-        m.emissiveIntensity = 3.6;
+        m.emissiveIntensity = 3.0;
       });
       assets.lampBeamMaterials.forEach((m) => {
         m.color.setHex(0xdceeff);
